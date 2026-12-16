@@ -232,7 +232,7 @@ export async function renderStoryCardPng(friend: FriendDossier, theme: StoryThem
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255,255,255,0.78)';
   ctx.font = '700 32px "JetBrains Mono", monospace';
-  ctx.fillText('REEL WRAPPED · LOCAL ARCHIVE', 540, 185);
+  ctx.fillText('INSTAONE · LOCAL ARCHIVE', 540, 185);
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '800 74px "Plus Jakarta Sans", sans-serif';

@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
-  Database,
   Eye,
   HelpCircle,
   Image as ImageIcon,
+  Layers,
   Trophy,
   Upload,
 } from 'lucide-react';
 import type { AccountVault, AiDossierAnalysis, FilterType, FriendDossier, SortField } from './types/reel';
 import { filterAndSortFriends } from './lib/filter';
 import { parseInstagramExportFiles } from './lib/instagramParser';
-import { extractInstagramJsonFromZip } from './lib/zipParser';
+import { parseInstaArchive } from './lib/zipParser';
+import { hasAnyExtras } from './lib/exportExtras';
 import { aggregateGlobalStats } from './lib/telemetry';
 import {
   deleteAccountVault,
@@ -26,6 +27,7 @@ import { LeaderboardView } from './components/LeaderboardView';
 import { DossierView } from './components/DossierView';
 import { GhostRadarView } from './components/GhostRadarView';
 import { StoryExporterView } from './components/StoryExporterView';
+import { MoreDataView } from './components/MoreDataView';
 import { SpectatorModal } from './components/SpectatorModal';
 import { WrappedStoryModal } from './components/WrappedStoryModal';
 import { AccountsModal } from './components/AccountsModal';
@@ -37,7 +39,7 @@ import { UpdateNotice } from './components/UpdateNotice';
 import { checkForUpdate, type UpdateInfo } from './lib/update';
 import { APP_NAME, APP_VERSION_NAME } from './version';
 
-type AppTab = 'leaderboard' | 'dossier' | 'ghost' | 'story';
+type AppTab = 'leaderboard' | 'dossier' | 'ghost' | 'story' | 'more';
 
 const ONBOARDING_STORAGE_KEY = 'rw_onboarding_done_v1';
 
@@ -203,18 +205,20 @@ export default function App() {
         setErrorMessage('Please select the Instagram export .ZIP file.');
         return;
       }
-      const parsedInputs = await extractInstagramJsonFromZip(zipFile);
-      if (parsedInputs.length === 0) {
-        setErrorMessage('No Instagram message files were found inside this ZIP. Make sure it is the export ZIP from Instagram (it contains your_instagram_activity/messages/inbox).');
+      const { threads: parsedInputs, extras } = await parseInstaArchive(zipFile);
+      const extrasFound = hasAnyExtras(extras);
+      if (parsedInputs.length === 0 && !extrasFound) {
+        setErrorMessage('No Instagram message or activity files were found inside this ZIP. Make sure it is the export ZIP from Instagram (it contains your_instagram_activity/).');
         return;
       }
       const result = parseInstagramExportFiles(parsedInputs, {});
-      if (result.friends.length === 0) {
+      if (result.friends.length === 0 && !extrasFound) {
         setErrorMessage('The ZIP was read, but no shared Reels were found in your conversations.');
         return;
       }
 
-      const slug = result.detectedViewerName.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'archive';
+      const viewerName = result.detectedViewerName || 'Your Archive';
+      const slug = viewerName.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'archive';
       const key = `import_${slug}`;
       const existing = (await loadAccountVault(key)) || null;
       const previousAi = new Map(
@@ -226,15 +230,17 @@ export default function App() {
       }));
       const vault: AccountVault = {
         accountKey: key,
-        username: result.detectedViewerName,
-        source: 'json_import',
+        username: viewerName,
+        source: 'export_zip',
         updatedAt: Date.now(),
         detectedViewerName: result.detectedViewerName,
+        extras: extrasFound ? extras : existing?.extras,
         friends: mergedFriends,
       };
       await persistAndActivateVault(vault);
+      if (result.friends.length === 0) setActiveTab('more');
       showToast(
-        `Imported ${result.friends.length} thread${result.friends.length === 1 ? '' : 's'} from ${result.filesProcessed} file${result.filesProcessed === 1 ? '' : 's'}`
+        `Imported ${result.friends.length} thread${result.friends.length === 1 ? '' : 's'}${extrasFound ? ' and extra activity data' : ''} from ${result.filesProcessed} message file${result.filesProcessed === 1 ? '' : 's'}`
       );
     } catch (err: any) {
       setErrorMessage(err?.message || 'Could not read this ZIP. Make sure it is the full Instagram export ZIP.');
@@ -305,6 +311,7 @@ export default function App() {
     { id: 'dossier', label: 'Dossier', icon: BarChart3 },
     { id: 'ghost', label: 'Ghost Radar', icon: Eye },
     { id: 'story', label: 'Story Card', icon: ImageIcon },
+    { id: 'more', label: 'More Data', icon: Layers },
   ];
 
   return (
@@ -367,17 +374,11 @@ export default function App() {
               aria-label={activeVault ? `Your vaults (${activeVault.username})` : 'Manage vaults'}
               className="pl-1 pr-2 sm:pr-3 py-1 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
-              {activeVault ? (
-                <Avatar
-                  src={activeVault.viewerAvatar}
-                  name={activeVault.username.replace(/^@/, '')}
-                  size="sm"
-                />
-              ) : (
-                <span className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
-                  <Database className="w-3.5 h-3.5" />
-                </span>
-              )}
+              <Avatar
+                src={undefined}
+                name={activeVault ? activeVault.username.replace(/^@/, '') : 'Vaults'}
+                size="sm"
+              />
               <span className="hidden sm:inline max-w-[9rem] truncate">
                 {activeVault ? activeVault.username : 'Vaults'}
               </span>
@@ -461,10 +462,6 @@ export default function App() {
                     setActiveTab('dossier');
                   }}
                   onOpenWrappedStory={() => setIsWrappedOpen(true)}
-                  scanningFriendId={null}
-                  conversationsLoaded={friends.length}
-                  totalConversations={friends.length}
-                  hasMoreThreads={false}
                 />
               )}
 
@@ -495,6 +492,8 @@ export default function App() {
                   onSelectFriend={(id) => setSelectedFriendId(id)}
                 />
               )}
+
+              {activeTab === 'more' && <MoreDataView extras={activeVault.extras} />}
             </div>
           </div>
         )}
@@ -505,7 +504,7 @@ export default function App() {
         <nav
           aria-label="Mobile navigation"
           data-tour="tabs"
-          className="app-safe-bottom md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-1 py-1.5 grid grid-cols-4 gap-0.5"
+          className="app-safe-bottom md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-1 py-1.5 grid grid-cols-5 gap-0.5"
         >
           {navItems.map((item) => {
             const Icon = item.icon;

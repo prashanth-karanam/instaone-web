@@ -165,15 +165,9 @@ export function DossierView({
             <div>
               <h3 className="text-base font-display font-bold text-white flex items-center gap-2">
                 <span>AI Brainrot Diagnosis &amp; Roast</span>
-                {currentAnalysis?.source === 'gemini' ? (
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                    Gemini 2.5 Flash
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">
-                    On-Device Heuristics
-                  </span>
-                )}
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">
+                  On-Device Heuristics
+                </span>
               </h3>
               <p className="text-xs text-slate-400">
                 Personalized friendship teardown powered by your DM telemetry.

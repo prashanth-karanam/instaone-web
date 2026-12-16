@@ -59,7 +59,7 @@ export function WelcomeView({ onImportZipFile, isBusy, errorMessage }: WelcomeVi
             See who actually runs your Instagram Reels inbox.
           </h1>
           <p className="text-base text-slate-600 leading-relaxed max-w-2xl mx-auto">
-            Upload your official Instagram export ZIP. Every chat inside is read on this device in your browser. Nothing is sent to a server, and your file never leaves your device.
+            Upload your official Instagram export ZIP. Chats, likes, saves, comments, searches, connections and more are read on this device in your browser. Nothing is sent to a server, and your file never leaves your device.
           </p>
         </div>
 
@@ -129,7 +129,7 @@ export function WelcomeView({ onImportZipFile, isBusy, errorMessage }: WelcomeVi
             <span>Full Export ZIP Read</span>
           </h3>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Reads every chat file in the ZIP (HTML or JSON), merges split threads and drops duplicates.
+            Reads every chat file plus likes, saves, comments, searches and connections from the ZIP.
           </p>
         </div>
         <div className="space-y-1.5">

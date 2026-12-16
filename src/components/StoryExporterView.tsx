@@ -306,7 +306,7 @@ export function StoryExporterView({
             <>
               <div className="text-center space-y-2 pt-1">
                 <div className="text-[11px] font-mono tracking-wider opacity-75">
-                  REEL WRAPPED · LOCAL ARCHIVE
+                  INSTAONE · LOCAL ARCHIVE
                 </div>
                 <div className="flex justify-center">
                   <Avatar src={selectedFriend.avatar} name={selectedFriend.name} size="lg" />

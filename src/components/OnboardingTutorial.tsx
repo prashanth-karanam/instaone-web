@@ -25,7 +25,7 @@ const STEPS: TutorialStep[] = [
   {
     target: '[data-tour="profile"]',
     title: 'This circle is you',
-    body: 'Your profile picture sits here. Tap it to see your saved accounts, import an archive, or sign in to another Instagram profile.',
+    body: 'Your vault sits here. Tap it to see your saved imports on this device, import another export ZIP, or clear local data.',
   },
   {
     target: '[data-tour="board"]',
@@ -35,7 +35,7 @@ const STEPS: TutorialStep[] = [
   {
     target: '[data-tour="tabs"]',
     title: 'Everything else lives here',
-    body: 'Dossier is the numbers, Ghost Radar is the actual reels and messages, and Story Card turns any friend into a 1080×1920 export.',
+    body: 'Dossier is the numbers, Ghost Radar is the actual reels and messages, Story Card turns any friend into a 1080×1920 export, and More Data shows likes, saves, searches, connections and more from your ZIP.',
   },
 ];
 

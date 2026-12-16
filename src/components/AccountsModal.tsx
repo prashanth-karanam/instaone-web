@@ -91,7 +91,7 @@ export function AccountsModal({
                       {v.username}
                     </div>
                     <div className="text-xs text-slate-500 font-mono">
-                      {v.friends.length} threads · {formatNum(totalReels)} reels · {v.source === 'json_import' ? 'export ZIP' : v.source}
+                      {v.friends.length} threads · {formatNum(totalReels)} reels · export ZIP
                     </div>
                   </button>
 

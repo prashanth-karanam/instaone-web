@@ -1,15 +1,12 @@
 import { strFromU8, unzip, type Unzipped } from 'fflate';
 import type { RawInstagramExportFile } from './instagramParser';
 import { parseInstagramHtmlExport } from './htmlExportParser';
+import { extractExtrasFromUnzipped, type ExportExtras } from './exportExtras';
 
-/**
- * Extracts and parses all relevant JSON files from an Instagram export ZIP archive.
- * Supports standard Meta exports (`your_instagram_activity/messages/inbox/* /message_*.json`)
- * as well as direct JSON zip archives.
- */
-export async function extractInstagramJsonFromZip(
+/** Opens an Instagram export ZIP once and returns all files inside. */
+export async function unzipArchive(
   zipFileOrBuffer: File | Blob | ArrayBuffer | Uint8Array
-): Promise<RawInstagramExportFile[]> {
+): Promise<Unzipped> {
   let uint8: Uint8Array;
 
   if (zipFileOrBuffer instanceof Uint8Array) {
@@ -21,7 +18,7 @@ export async function extractInstagramJsonFromZip(
     uint8 = new Uint8Array(arrayBuf);
   }
 
-  const unzipped = await new Promise<Unzipped>((resolve, reject) => {
+  return new Promise<Unzipped>((resolve, reject) => {
     unzip(uint8, (err, data) => {
       if (err) {
         reject(new Error(`Failed to read ZIP archive: ${err.message}`));
@@ -30,7 +27,16 @@ export async function extractInstagramJsonFromZip(
       }
     });
   });
+}
 
+/**
+ * Extracts and parses all chat threads from an Instagram export ZIP archive.
+ * Supports standard Meta exports (`your_instagram_activity/messages/inbox/* /message_*.json`)
+ * as well as HTML chat pages (`message_*.html`) and direct JSON zip archives.
+ */
+export async function extractInstagramJsonFromUnzipped(
+  unzipped: Unzipped
+): Promise<RawInstagramExportFile[]> {
   const parsedFiles: RawInstagramExportFile[] = [];
 
   for (const [relativePath, fileBytes] of Object.entries(unzipped)) {
@@ -64,10 +70,14 @@ export async function extractInstagramJsonFromZip(
         continue;
       }
 
+      // Extra activity JSON files (likes, connections, etc.) are read by the
+      // extras parser, not as threads.
+      if (!lowerPath.includes('/messages/')) continue;
+
       const text = strFromU8(fileBytes);
       const json = JSON.parse(text);
 
-      // Check if it's an Instagram thread (contains messages array) or prebuilt Reel Wrapped vault array
+      // Check if it's an Instagram thread (contains messages array) or prebuilt vault array
       const isIgThread =
         json && typeof json === 'object' && Array.isArray((json as { messages?: unknown }).messages);
       const isVaultArray = Array.isArray(json) && json.some((item) => item?.totalReels !== undefined);
@@ -84,4 +94,26 @@ export async function extractInstagramJsonFromZip(
   }
 
   return parsedFiles;
+}
+
+export async function extractInstagramJsonFromZip(
+  zipFileOrBuffer: File | Blob | ArrayBuffer | Uint8Array
+): Promise<RawInstagramExportFile[]> {
+  const unzipped = await unzipArchive(zipFileOrBuffer);
+  return extractInstagramJsonFromUnzipped(unzipped);
+}
+
+export interface ParsedInstaArchive {
+  threads: RawInstagramExportFile[];
+  extras: ExportExtras;
+}
+
+/** Single pass over the ZIP: chat threads for the leaderboard plus all extra activity data. */
+export async function parseInstaArchive(
+  zipFileOrBuffer: File | Blob | ArrayBuffer | Uint8Array
+): Promise<ParsedInstaArchive> {
+  const unzipped = await unzipArchive(zipFileOrBuffer);
+  const threads = await extractInstagramJsonFromUnzipped(unzipped);
+  const extras = extractExtrasFromUnzipped(unzipped);
+  return { threads, extras };
 }

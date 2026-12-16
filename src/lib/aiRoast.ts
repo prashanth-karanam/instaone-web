@@ -3,7 +3,7 @@ import { formatNum } from './telemetry';
 
 export type AiAnalysisStyle = 'roast' | 'diagnosis' | 'wholesome';
 
-export function buildGeminiPrompt(
+export function buildRoastPrompt(
   friend: FriendDossier,
   viewerName: string = 'You',
   style: AiAnalysisStyle = 'roast'

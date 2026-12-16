@@ -135,7 +135,7 @@ export function SpectatorModal({ friend, initialIndex, onClose }: SpectatorModal
                   </p>
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Direct video streams require an active Instagram session with media access. Archived JSON exports store full reel URLs and metadata locally.
+                  The export ZIP does not include reel videos. Open the original reel on Instagram to watch it.
                 </p>
               </div>
 

@@ -14,7 +14,8 @@ import {
 import { parseInstagramExportFiles } from './instagramParser';
 import { extractInstagramJsonFromZip } from './zipParser';
 import { parseInstagramHtmlExport } from './htmlExportParser';
-import { buildGeminiPrompt, generateLocalAiRoast } from './aiRoast';
+import { buildRoastPrompt, generateLocalAiRoast } from './aiRoast';
+import { extractExtrasFromUnzipped } from './exportExtras';
 import { filterAndSortFriends } from './filter';
 import { DEMO_FRIENDS } from './demoData';
 
@@ -218,7 +219,7 @@ test('extractInstagramJsonFromZip reads HTML export chat pages too', async () =>
   assert.equal((extracted[0].data as any).messages[0].share.link, 'https://www.instagram.com/reel/ZIPHTML1/');
 });
 
-test('generateLocalAiRoast and buildGeminiPrompt generate coherent outputs across all styles', () => {
+test('generateLocalAiRoast and buildRoastPrompt generate coherent outputs across all styles', () => {
   const friend = DEMO_FRIENDS[0];
   const roast = generateLocalAiRoast(friend, 'You', 'roast');
   assert.ok(roast.length > 20);
@@ -226,7 +227,7 @@ test('generateLocalAiRoast and buildGeminiPrompt generate coherent outputs acros
   assert.ok(diagnosis.includes('Diagnosis:') && diagnosis.includes('Prescription:'));
   const wholesome = generateLocalAiRoast(friend, 'You', 'wholesome');
   assert.ok(wholesome.length > 20);
-  const promptRoast = buildGeminiPrompt(friend, 'You', 'roast');
+  const promptRoast = buildRoastPrompt(friend, 'You', 'roast');
   assert.ok(promptRoast.includes('TELEMETRY DATA'));
 });
 
@@ -268,4 +269,42 @@ test('scoreFeed never produces NaN on an empty sample', () => {
   assert.equal(empty.grade, '—');
   assert.ok(Number.isFinite(empty.variety));
   assert.ok(empty.recommendations.length > 0);
+});
+
+test('extractExtrasFromUnzipped reads extra HTML export files without login data', () => {
+  const likedPostsHtml = `<main>
+    <div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder"><div class="_3-95 _a6-p"><div class="pam"><div class="_a6-p"><table>
+      <tr><td colspan="2" class="_a6_q">URL<div><a href="https://www.instagram.com/p/ABC123/">https://www.instagram.com/p/ABC123/</a></div></td></tr>
+      <tr><td class="_a6_q">Caption</td><td class="_2piu _a6_r">Cat video</td></tr>
+      <tr><td colspan="2" class="_a6_q"><div><div class="pam"><h2>Owner</h2><div class="_a6-p"><table><tr><td class="_a6_q">Username</td><td class="_2piu _a6_r">catpage</td></tr></table></div></div></div></td></tr>
+    </table></div></div></div><div class="_3-94 _a6-o">Dec 09, 2026 2:09 am</div></div>
+  </main>`;
+  const followersHtml = `<main>
+    <div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder"><div class="_a6-p"><div><div><a href="https://www.instagram.com/fan_one">fan_one</a></div><div>Dec 08, 2026 7:45 pm</div></div></div></div>
+  </main>`;
+  const commentsHtml = `<main>
+    <div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder"><div class="_a6-p"><table>
+      <tr><td colspan="2" class="_2pin _a6_q">Comment<div><div>Nice one</div></div></td></tr>
+      <tr><td colspan="2" class="_2pin _a6_q">Media Owner<div><div>creator.x</div></div></td></tr>
+      <tr><td class="_2pin _a6_q">Time</td><td class="_2pin _2piu _a6_r">Dec 08, 2026 9:07 pm</td></tr>
+    </table></div></div>
+  </main>`;
+  const profileHtml = `<main><table>
+    <tr><td class="_a6_q">Last Login</td><td class="_2piu _a6_r">Dec 08, 2026 10:15 am</td></tr>
+    <tr><td class="_a6_q">First Story Time</td><td class="_2piu _a6_r">Aug 19, 2026 10:29 pm</td></tr>
+  </table></main>`;
+  const extras = extractExtrasFromUnzipped({
+    'your_instagram_activity/likes/liked_posts.html': strToU8(likedPostsHtml),
+    'connections/followers_and_following/followers_1.html': strToU8(followersHtml),
+    'your_instagram_activity/comments/post_comments_1.html': strToU8(commentsHtml),
+    'personal_information/personal_information/instagram_profile_information.html': strToU8(profileHtml),
+  });
+  assert.equal(extras.likedPosts?.total, 1);
+  assert.equal(extras.likedPosts?.items[0].link, 'https://www.instagram.com/p/ABC123/');
+  assert.equal(extras.likedPosts?.items[0].subtitle, '@catpage');
+  assert.equal(extras.likedPosts?.items[0].time, 'Dec 09, 2026 2:09 am');
+  assert.equal(extras.followers?.items[0].title, 'fan_one');
+  assert.equal(extras.yourComments?.items[0].title, 'Nice one');
+  assert.equal(extras.yourComments?.items[0].subtitle, 'on @creator.x');
+  assert.deepEqual(extras.profile, [{ label: 'First Story Time', value: 'Aug 19, 2026 10:29 pm' }]);
 });
