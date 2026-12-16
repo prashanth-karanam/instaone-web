@@ -278,6 +278,10 @@ test('extractExtrasFromUnzipped reads extra HTML export files without login data
       <tr><td class="_a6_q">Caption</td><td class="_2piu _a6_r">Cat video</td></tr>
       <tr><td colspan="2" class="_a6_q"><div><div class="pam"><h2>Owner</h2><div class="_a6-p"><table><tr><td class="_a6_q">Username</td><td class="_2piu _a6_r">catpage</td></tr></table></div></div></div></td></tr>
     </table></div></div></div><div class="_3-94 _a6-o">Dec 09, 2026 2:09 am</div></div>
+    <div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder"><div class="_3-95 _a6-p"><div class="pam"><div class="_a6-p"><table>
+      <tr><td colspan="2" class="_a6_q">URL<div><a href="https://www.instagram.com/reel/REEL999/">https://www.instagram.com/reel/REEL999/</a></div></td></tr>
+      <tr><td class="_a6_q">Caption</td><td class="_2piu _a6_r">Dance clip</td></tr>
+    </table></div></div></div><div class="_3-94 _a6-o">Dec 08, 2026 2:09 am</div></div>
   </main>`;
   const followersHtml = `<main>
     <div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder"><div class="_a6-p"><div><div><a href="https://www.instagram.com/fan_one">fan_one</a></div><div>Dec 08, 2026 7:45 pm</div></div></div></div>
@@ -299,7 +303,8 @@ test('extractExtrasFromUnzipped reads extra HTML export files without login data
     'your_instagram_activity/comments/post_comments_1.html': strToU8(commentsHtml),
     'personal_information/personal_information/instagram_profile_information.html': strToU8(profileHtml),
   });
-  assert.equal(extras.likedPosts?.total, 1);
+  assert.equal(extras.likedPosts?.total, 2);
+  assert.equal(extras.likedReelsCount, 1);
   assert.equal(extras.likedPosts?.items[0].link, 'https://www.instagram.com/p/ABC123/');
   assert.equal(extras.likedPosts?.items[0].subtitle, '@catpage');
   assert.equal(extras.likedPosts?.items[0].time, 'Dec 09, 2026 2:09 am');

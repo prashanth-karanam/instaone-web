@@ -15,7 +15,7 @@ interface SectionDef {
 }
 
 const SECTIONS: SectionDef[] = [
-  { key: 'likedPosts', title: 'Liked posts', hint: 'Posts and Reels you liked', category: 'Likes & saves' },
+  { key: 'likedPosts', title: 'Liked posts and Reels', hint: 'Everything you liked, newest first', category: 'Likes & saves' },
   { key: 'savedPosts', title: 'Saved posts', hint: 'Posts and Reels you saved', category: 'Likes & saves' },
   { key: 'savedCollections', title: 'Saved collections', hint: 'Your saved folders', category: 'Likes & saves' },
   { key: 'likedComments', title: 'Liked comments', hint: 'Comments you liked on posts and Reels', category: 'Comments' },
@@ -54,7 +54,7 @@ const CATEGORIES = [
 ];
 
 const STAT_KEYS: Array<{ key: keyof ExportExtras; label: string }> = [
-  { key: 'likedPosts', label: 'Liked posts' },
+  { key: 'likedPosts', label: 'Liked posts and Reels' },
   { key: 'storiesViewed', label: 'Stories viewed' },
   { key: 'likedComments', label: 'Liked comments' },
   { key: 'following', label: 'Following' },
@@ -105,7 +105,7 @@ function ItemRow({ item }: { item: ExtraItem }) {
   return <li className="flex items-start gap-3 px-3.5 py-2.5">{body}</li>;
 }
 
-function SectionCard({ section, list }: { section: SectionDef; list: ExtraList }) {
+function SectionCard({ section, list, note }: { section: SectionDef; list: ExtraList; note?: string }) {
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? list.items : list.items.slice(0, 12);
   const hiddenCount = list.items.length - visible.length;
@@ -116,6 +116,7 @@ function SectionCard({ section, list }: { section: SectionDef; list: ExtraList }
         <div className="min-w-0">
           <h3 className="text-sm font-display font-bold text-slate-900">{section.title}</h3>
           <p className="text-xs text-slate-500">{section.hint}</p>
+          {note && <p className="text-[11px] font-mono text-rose-600 mt-0.5">{note}</p>}
         </div>
         <span className="shrink-0 text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 tabular-nums">
           {formatNum(list.total)}
@@ -158,14 +159,19 @@ export function MoreDataView({ extras }: MoreDataViewProps) {
     [extras]
   );
 
-  const stats = useMemo(
-    () =>
-      STAT_KEYS.map(({ key, label }) => ({ key, label, list: asList(extras?.[key]) })).filter(
-        (entry): entry is { key: keyof ExportExtras; label: string; list: ExtraList } =>
-          Boolean(entry.list)
-      ),
-    [extras]
-  );
+  const likedReelsCount = extras?.likedReelsCount || 0;
+
+  const stats = useMemo(() => {
+    const out: Array<{ key: string; label: string; total: number }> = [];
+    if (likedReelsCount > 0) {
+      out.push({ key: 'likedReels', label: 'Reels liked', total: likedReelsCount });
+    }
+    for (const { key, label } of STAT_KEYS) {
+      const list = asList(extras?.[key]);
+      if (list) out.push({ key: String(key), label, total: list.total });
+    }
+    return out;
+  }, [extras, likedReelsCount]);
 
   const insights = extras?.insights || [];
   const profile = extras?.profile || [];
@@ -214,7 +220,7 @@ export function MoreDataView({ extras }: MoreDataViewProps) {
               <div key={String(stat.key)}>
                 <div className="text-xs text-slate-500">{stat.label}</div>
                 <div className="text-lg sm:text-xl font-mono font-bold text-slate-900 mt-0.5 tabular-nums">
-                  {formatNum(stat.list.total)}
+                  {formatNum(stat.total)}
                 </div>
               </div>
             ))}
@@ -277,9 +283,15 @@ export function MoreDataView({ extras }: MoreDataViewProps) {
 
       {showLists && visibleSections.length > 0 && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-          {visibleSections.map(({ section, list }) => (
-            <SectionCard key={String(section.key)} section={section} list={list} />
-          ))}
+          {visibleSections.map(({ section, list }) => {
+            const note =
+              section.key === 'likedPosts' && likedReelsCount > 0
+                ? `${formatNum(likedReelsCount)} Reels · ${formatNum(Math.max(0, list.total - likedReelsCount))} other posts`
+                : undefined;
+            return (
+              <SectionCard key={String(section.key)} section={section} list={list} note={note} />
+            );
+          })}
         </div>
       )}
     </div>

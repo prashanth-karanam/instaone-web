@@ -34,6 +34,8 @@ export interface ExportExtras {
   recentlyUnfollowed?: ExtraList;
 
   likedPosts?: ExtraList;
+  /** Full number of liked posts whose link is a Reel or video. */
+  likedReelsCount?: number;
   likedComments?: ExtraList;
   yourComments?: ExtraList;
   savedPosts?: ExtraList;
@@ -240,6 +242,14 @@ function parsePostBlock(block: string): ExtraItem | null {
   };
 }
 
+function isReelLink(link: string | undefined): boolean {
+  return Boolean(link && /instagram\.com\/(?:reel|reels|video)\//i.test(link));
+}
+
+function countLikedReel(extras: ExportExtras, link: string | undefined): void {
+  if (isReelLink(link)) extras.likedReelsCount = (extras.likedReelsCount || 0) + 1;
+}
+
 function parseOwnMediaBlock(block: string, fallbackTitle: string): ExtraItem | null {
   const caption = firstH2(block) || labelValue(block, 'Caption');
   const time = timeOfBlock(block);
@@ -350,7 +360,11 @@ function parseHtmlExtrasInto(extras: ExportExtras, lowerPath: string, html: stri
   }
   // Likes, saves, stories, viewed posts and ads (all share URL + Caption + Owner + time)
   else if (/likes\/liked_posts\.html$/.test(lowerPath)) {
-    handler = (block) => b('likedPosts').add(parsePostBlock(block));
+    handler = (block) => {
+      const item = parsePostBlock(block);
+      countLikedReel(extras, item?.link);
+      b('likedPosts').add(item);
+    };
   } else if (/likes\/liked_comments\.html$/.test(lowerPath)) {
     handler = (block) => {
       const who = firstH2(block);
@@ -580,10 +594,12 @@ function parseJsonExtrasInto(extras: ExportExtras, lowerPath: string, raw: strin
       link ||
       '';
     if (!title) return;
+    const cleanLink = /^https?:\/\//i.test(String(link || '')) ? String(link) : undefined;
+    if (key === 'likedPosts') countLikedReel(extras, cleanLink);
     builder.add({
       title: trimTitle(String(title)),
       subtitle: owner?.value && caption?.value ? `@${String(owner.value).replace(/^@/, '')}` : undefined,
-      link: /^https?:\/\//i.test(String(link || '')) ? String(link) : undefined,
+      link: cleanLink,
       time: time?.value || undefined,
     });
   };
@@ -597,6 +613,15 @@ function parseJsonExtrasInto(extras: ExportExtras, lowerPath: string, raw: strin
     const rows = rowsFromJsonItem(item);
     if (rows.size > 0) {
       pushItemFromRows(rows, item);
+    } else if (key === 'likedPosts' && Array.isArray(item.string_list_data) && item.string_list_data.length > 0) {
+      const entries = item.string_list_data as Array<{ href?: string }>;
+      const href = entries[0]?.href;
+      if (!href) continue;
+      countLikedReel(extras, href);
+      builder.add({
+        title: trimTitle(String(item.title || href)),
+        link: /^https?:\/\//i.test(href) ? href : undefined,
+      });
     } else if (key === 'followers' || key === 'following' || key === 'profileSearches') {
       const title = String(item.string_list_data?.[0]?.href || item.title || '');
       const value = item.string_list_data?.[0]?.value || item.string_map_data?.Username?.value || item.title || '';
