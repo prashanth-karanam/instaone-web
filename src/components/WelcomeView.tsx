@@ -1,0 +1,165 @@
+import { useRef, useState } from 'react';
+import { BarChart3, Eye, FileJson, Image as ImageIcon, Lock, Upload } from 'lucide-react';
+import { Logo } from './Logo';
+import { DiscordLink } from './DiscordLink';
+import { APP_NAME } from '../version';
+
+interface WelcomeViewProps {
+  onImportZipFile: (files: FileList) => Promise<void>;
+  isBusy: boolean;
+  errorMessage: string | null;
+}
+
+export function WelcomeView({ onImportZipFile, isBusy, errorMessage }: WelcomeViewProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const handleFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      await onImportZipFile(files);
+      e.target.value = '';
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) {
+      await onImportZipFile(files);
+    }
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto py-8 sm:py-12 space-y-10">
+      <section className="space-y-6 text-center">
+        <div className="flex items-center justify-center gap-2.5">
+          <Logo className="w-12 h-12" />
+          <span className="text-2xl font-display font-extrabold tracking-tight text-slate-900">
+            {APP_NAME}
+          </span>
+        </div>
+
+        <div className="space-y-3">
+          <h1 className="text-3xl sm:text-5xl font-display font-extrabold tracking-tight text-slate-900 leading-[1.1] text-balance">
+            See who actually runs your Instagram Reels inbox.
+          </h1>
+          <p className="text-base text-slate-600 leading-relaxed max-w-2xl mx-auto">
+            Upload your official Instagram export ZIP. Every chat inside is read on this device in your browser. Nothing is sent to a server, and your file never leaves your device.
+          </p>
+        </div>
+
+        <div
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`p-8 rounded-3xl border-2 border-dashed transition-all ${
+            isDragging
+              ? 'border-rose-500 bg-rose-50/70 scale-[1.01]'
+              : 'border-slate-300 hover:border-slate-400 bg-white'
+          }`}
+        >
+          <div className="flex flex-col items-center gap-4">
+            <span className="w-14 h-14 rounded-2xl brand-gradient text-white flex items-center justify-center shadow-sm">
+              <Upload className="w-6 h-6" />
+            </span>
+            <div className="space-y-1">
+              <div className="text-base font-semibold text-slate-900">
+                {isBusy ? 'Reading your export ZIP...' : isDragging ? 'Drop your export ZIP here' : 'Drop your Instagram export .ZIP here'}
+              </div>
+              <div className="text-xs text-slate-500 max-w-lg">
+                Get it from Instagram: Settings → Your activity → Download your information → Export to device. Both the new HTML export and the older JSON export work.
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => fileInputRef.current?.click()}
+              className="px-5 py-3 rounded-xl brand-gradient text-white font-semibold text-sm shadow-xs hover:opacity-95 active:scale-[0.99] transition-all inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            >
+              <Upload className="w-4 h-4" />
+              <span>{isBusy ? 'Please wait...' : 'Choose export ZIP'}</span>
+            </button>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+              <Lock className="w-3.5 h-3.5" />
+              <span>100% on your device · no login · no backend</span>
+            </span>
+          </div>
+        </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".zip,application/zip,application/x-zip-compressed"
+          onChange={handleFilesChange}
+          className="hidden"
+          aria-label="Select Instagram export ZIP file"
+        />
+
+        {errorMessage && (
+          <div role="alert" className="max-w-xl mx-auto p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs leading-relaxed text-left">
+            {errorMessage}
+          </div>
+        )}
+
+        <div className="flex items-center justify-center">
+          <DiscordLink variant="pill" />
+        </div>
+      </section>
+
+      {/* Feature breakdown */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 pt-6 border-t border-slate-200">
+        <div className="space-y-1.5">
+          <h3 className="flex items-center gap-2 text-slate-900 font-display font-bold text-sm">
+            <FileJson className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>Full Export ZIP Read</span>
+          </h3>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Reads every chat file in the ZIP (HTML or JSON), merges split threads and drops duplicates.
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="flex items-center gap-2 text-sm font-display font-bold text-slate-900">
+            <BarChart3 className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>Honest Ratios &amp; Streaks</span>
+          </h3>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Active and peak day streaks plus median reply speed calculated strictly from message timestamps.
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="flex items-center gap-2 text-sm font-display font-bold text-slate-900">
+            <Eye className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>Ghost Radar Viewer</span>
+          </h3>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Browse shared reels and chat snippets per friend and inspect them inside the 9:16 spectator modal.
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="flex items-center gap-2 text-sm font-display font-bold text-slate-900">
+            <ImageIcon className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>1080×1920 PNG Export</span>
+          </h3>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Render high-DPI Story cards across 6 themes directly on HTML5 Canvas for instant download.
+          </p>
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,187 @@
+/**
+ * Parser for the HTML format of Instagram's "Download your information" export
+ * (message_1.html files under your_instagram_activity/messages/inbox/<chat>/).
+ *
+ * Newer Instagram exports ship HTML by default. This converts one chat HTML
+ * file into the same thread shape the JSON parser already understands, so the
+ * analytics, dedupe and merge code stay in one place.
+ */
+
+export interface HtmlExportMessage {
+  sender_name: string;
+  timestamp_ms: number;
+  content?: string;
+  share?: {
+    link?: string;
+    share_text?: string;
+    original_content_owner?: string;
+  };
+}
+
+export interface HtmlExportThread {
+  title: string;
+  thread_path: string;
+  participants: Array<{ name: string }>;
+  messages: HtmlExportMessage[];
+}
+
+const MONTHS: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+export function decodeHtmlEntities(input: string): string {
+  return String(input || '')
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      try {
+        return String.fromCodePoint(parseInt(hex, 16));
+      } catch {
+        return '';
+      }
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      try {
+        return String.fromCodePoint(parseInt(dec, 10));
+      } catch {
+        return '';
+      }
+    })
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&');
+}
+
+function htmlToText(fragment: string): string {
+  return decodeHtmlEntities(
+    String(fragment || '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+  )
+    .replace(/\r/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+}
+
+/** "Dec 08, 2026 5:11 am" -> UTC milliseconds. */
+export function parseHtmlExportDate(label: string): number {
+  const m = htmlToText(label).match(
+    /^([A-Za-z]{3})[A-Za-z]*\s+(\d{1,2}),\s*(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?/i
+  );
+  if (!m) return 0;
+  const month = MONTHS[m[1].toLowerCase()];
+  if (month === undefined) return 0;
+  const day = Number(m[2]);
+  const year = Number(m[3]);
+  let hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = Number(m[6] || 0);
+  const meridian = (m[7] || '').toLowerCase();
+  if (meridian === 'pm' && hour < 12) hour += 12;
+  if (meridian === 'am' && hour === 12) hour = 0;
+  return Date.UTC(year, month, day, hour, minute, second);
+}
+
+function parseAnchorHref(segment: string): string {
+  const m = segment.match(/<a\b[^>]*href=["']([^"']+)["']/i);
+  return m ? decodeHtmlEntities(m[1]) : '';
+}
+
+function isReelLink(url: string): boolean {
+  return /instagram\.com\/(?:reel|reels|p)\//i.test(url);
+}
+
+/**
+ * Parses one chat HTML file into a thread object. Returns null when the file
+ * has no message blocks.
+ */
+export function parseInstagramHtmlExport(html: string, fileName: string): HtmlExportThread | null {
+  const source = String(html || '');
+  if (!source) return null;
+
+  const titleMatch = source.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+  const title = titleMatch ? htmlToText(titleMatch[1]) : '';
+
+  // Each message lives in a <div class="pam ..."> block.
+  const starts: number[] = [];
+  const marker = /<div class="pam\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = marker.exec(source))) starts.push(m.index);
+  if (starts.length === 0) return null;
+
+  const messages: HtmlExportMessage[] = [];
+  const senders: string[] = [];
+
+  for (let i = 0; i < starts.length; i++) {
+    const block = source.slice(starts[i], i + 1 < starts.length ? starts[i + 1] : source.length);
+    if (!/<h2\b/i.test(block)) continue;
+    const senderMatch = block.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i);
+    const sender = senderMatch ? htmlToText(senderMatch[1]) : '';
+    if (!sender) continue;
+
+    const timeMatch = block.match(/<div class="_3-94 _a6-o">([\s\S]*?)<\/div>/i);
+    const timestampMs = timeMatch ? parseHtmlExportDate(timeMatch[1]) : 0;
+
+    // Message body sits between the _a6-p wrapper and the timestamp div.
+    const bodyStart = block.search(/<div class="_3-95 _a6-p">/i);
+    const timeStart = block.search(/<div class="_3-94 _a6-o">/i);
+    let body =
+      bodyStart >= 0
+        ? block.slice(bodyStart, timeStart > bodyStart ? timeStart : block.length)
+        : '';
+    body = body.replace(/^<div class="_3-95 _a6-p">/i, '');
+
+    const href = parseAnchorHref(body);
+    const hasAttachment = /sent an attachment/i.test(body) || isReelLink(href);
+
+    // Split the body on closing divs and read the visible text pieces.
+    const pieces = body
+      .replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, '</div>')
+      .split(/<\/div>/i)
+      .map((chunk) => htmlToText(chunk))
+      .filter((text) => text.length > 0)
+      .filter((text) => !/(?:^|\s)sent an attachment\.?$/i.test(text))
+      .filter((text) => !/^https?:\/\//i.test(text));
+
+    const msg: HtmlExportMessage = {
+      sender_name: sender,
+      timestamp_ms: timestampMs,
+    };
+
+    if (hasAttachment && href) {
+      // Attachment layout: caption, creator handle, link. Keep the first two.
+      const caption = pieces[0] && !pieces[0].includes(href) ? pieces[0] : '';
+      const creator = pieces[1] && !pieces[1].includes(href) ? pieces[1] : '';
+      msg.share = {
+        link: href,
+        share_text: caption || undefined,
+        original_content_owner: creator || undefined,
+      };
+    } else if (hasAttachment) {
+      msg.content = pieces.join('\n') || 'Shared attachment';
+    } else {
+      const text = pieces.join('\n');
+      if (text) msg.content = text;
+    }
+
+    if (!msg.share && !msg.content) continue;
+    messages.push(msg);
+    if (!senders.includes(sender)) senders.push(sender);
+  }
+
+  if (messages.length === 0) return null;
+
+  // HTML shows display names, not usernames. The viewer is the name that keeps
+  // showing up across threads, so the shared parser infers it by frequency.
+  const participants: Array<{ name: string }> = senders.map((name) => ({ name }));
+
+  return {
+    title,
+    thread_path: fileName,
+    participants,
+    messages,
+  };
+}
