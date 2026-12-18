@@ -11,14 +11,13 @@ export const DISCORD_URL = 'https://discord.gg/ZtuZnmYm';
 export const GITHUB_URL = 'https://github.com/prashanth-karanam';
 export const GITHUB_REPO_URL = 'https://github.com/prashanth-karanam/instaone-web';
 export const APP_REPO_URL = 'https://github.com/LoKL360/reel-wrapped';
-export const APP_RELEASES_URL = 'https://github.com/prashanth-karanam/instaone-web/releases';
+export const APP_RELEASES_URL = 'https://github.com/LoKL360/reel-wrapped/releases';
 export const CLI_URL = 'https://github.com/prashanth-karanam/instagram-reel-counter';
 
 /**
  * Single editable update file on GitHub. Change versionCode / versionName /
- * apkUrl in instaone-web/update.json and every installed app and the static
- * site show the update popup on the next check. The file is part of this repo,
- * so no other account or server is needed.
+ * apkUrl in LoKL360/app-updates/reel-wrapped.json and every installed app
+ * and the static site show the update popup on the next check.
  */
 export const UPDATE_URL =
-  'https://raw.githubusercontent.com/prashanth-karanam/instaone-web/main/update.json';
+  'https://raw.githubusercontent.com/LoKL360/app-updates/main/reel-wrapped.json';
