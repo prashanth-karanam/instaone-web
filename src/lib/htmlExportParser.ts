@@ -7,6 +7,11 @@
  * analytics, dedupe and merge code stay in one place.
  */
 
+export interface HtmlExportReaction {
+  reaction: string;
+  actor?: string;
+}
+
 export interface HtmlExportMessage {
   sender_name: string;
   timestamp_ms: number;
@@ -16,6 +21,9 @@ export interface HtmlExportMessage {
     share_text?: string;
     original_content_owner?: string;
   };
+  reactions?: HtmlExportReaction[];
+  /** Marks messages that came from the HTML chat page (minute-only timestamps). */
+  fromHtml?: boolean;
 }
 
 export interface HtmlExportThread {
@@ -94,6 +102,28 @@ function isReelLink(url: string): boolean {
   return /instagram\.com\/(?:reel|reels|p)\//i.test(url);
 }
 
+/** One leading emoji cluster (handles ZWJ sequences, skin tones and keycaps). */
+const EMOJI_CLUSTER_RE =
+  /^(?:\p{Regional_Indicator}{2}|[\d#*]\uFE0F?\u20E3|(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})(?:\p{Emoji_Modifier}|\uFE0F)?(?:\u200D(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})(?:\p{Emoji_Modifier}|\uFE0F)?)*)/u;
+
+/** Keeps a single plain heart and the emoji-with-variation-selector heart in one bucket. */
+export function normalizeEmoji(input: string): string {
+  const e = String(input || '').trim();
+  if (!e) return '';
+  return e === '\u2764' ? '\u2764\uFE0F' : e;
+}
+
+/**
+ * HTML reaction rows look like `<li><span>💯✨ shashi ✨</span></li>`: the
+ * reaction emoji, then the display name of the person who reacted.
+ */
+export function splitLeadingEmoji(text: string): { emoji: string; rest: string } {
+  const value = String(text || '').trim();
+  const m = value.match(EMOJI_CLUSTER_RE);
+  if (!m) return { emoji: '', rest: value };
+  return { emoji: normalizeEmoji(m[0]), rest: value.slice(m[0].length).trim() };
+}
+
 /**
  * Parses one chat HTML file into a thread object. Returns null when the file
  * has no message blocks.
@@ -134,6 +164,24 @@ export function parseInstagramHtmlExport(html: string, fileName: string): HtmlEx
         : '';
     body = body.replace(/^<div class="_3-95 _a6-p">/i, '');
 
+    // Reaction summaries on a message: <ul class="_a6-q"><li><span>❤Name</span></li></ul>.
+    // Read them, then strip them so they are not mixed into the message text.
+    const reactions: HtmlExportReaction[] = [];
+    const reactionListRe = /<ul class="_a6-q">([\s\S]*?)<\/ul>/gi;
+    let listMatch: RegExpExecArray | null;
+    while ((listMatch = reactionListRe.exec(body))) {
+      const spanRe = /<li>\s*<span>([\s\S]*?)<\/span>\s*<\/li>/gi;
+      let spanMatch: RegExpExecArray | null;
+      while ((spanMatch = spanRe.exec(listMatch[1]))) {
+        const raw = htmlToText(spanMatch[1]);
+        const { emoji, rest } = splitLeadingEmoji(raw);
+        if (emoji) reactions.push({ reaction: emoji, actor: rest || undefined });
+      }
+    }
+    if (reactions.length > 0 || /<ul class="_a6-q">/i.test(body)) {
+      body = body.replace(/<ul class="_a6-q">[\s\S]*?<\/ul>/gi, '');
+    }
+
     const href = parseAnchorHref(body);
     const hasAttachment = /sent an attachment/i.test(body) || isReelLink(href);
 
@@ -149,6 +197,7 @@ export function parseInstagramHtmlExport(html: string, fileName: string): HtmlEx
     const msg: HtmlExportMessage = {
       sender_name: sender,
       timestamp_ms: timestampMs,
+      fromHtml: true,
     };
 
     if (hasAttachment && href) {
@@ -167,6 +216,7 @@ export function parseInstagramHtmlExport(html: string, fileName: string): HtmlEx
       if (text) msg.content = text;
     }
 
+    if (reactions.length > 0) msg.reactions = reactions;
     if (!msg.share && !msg.content) continue;
     messages.push(msg);
     if (!senders.includes(sender)) senders.push(sender);

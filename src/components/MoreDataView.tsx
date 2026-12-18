@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
-import { ExternalLink, Info } from 'lucide-react';
+import { ExternalLink, Info, Smile } from 'lucide-react';
 import type { ExportExtras, ExtraItem, ExtraList } from '../lib/exportExtras';
+import type { ExportHighlights } from '../types/reel';
 import { formatNum } from '../lib/telemetry';
+import { AnimatedNumber } from './AnimatedNumber';
 
 interface MoreDataViewProps {
   extras: ExportExtras | null | undefined;
+  highlights?: ExportHighlights | null;
 }
 
 interface SectionDef {
@@ -119,7 +122,7 @@ function SectionCard({ section, list, note }: { section: SectionDef; list: Extra
           {note && <p className="text-[11px] font-mono text-rose-600 mt-0.5">{note}</p>}
         </div>
         <span className="shrink-0 text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 tabular-nums">
-          {formatNum(list.total)}
+          <AnimatedNumber value={list.total} />
         </span>
       </div>
       <ul className="divide-y divide-slate-50 py-1">
@@ -148,7 +151,7 @@ function SectionCard({ section, list, note }: { section: SectionDef; list: Extra
   );
 }
 
-export function MoreDataView({ extras }: MoreDataViewProps) {
+export function MoreDataView({ extras, highlights }: MoreDataViewProps) {
   const [category, setCategory] = useState('All');
 
   const availableSections = useMemo(
@@ -160,18 +163,24 @@ export function MoreDataView({ extras }: MoreDataViewProps) {
   );
 
   const likedReelsCount = extras?.likedReelsCount || 0;
+  const emojiStats = highlights?.emojiStats || [];
+  const totalReactions = highlights?.totalReactions || 0;
+  const listedEmojiReactions = emojiStats.reduce((sum, e) => sum + e.count, 0);
 
   const stats = useMemo(() => {
     const out: Array<{ key: string; label: string; total: number }> = [];
     if (likedReelsCount > 0) {
       out.push({ key: 'likedReels', label: 'Reels liked', total: likedReelsCount });
     }
+    if (totalReactions > 0) {
+      out.push({ key: 'emojiReactions', label: 'Emoji reactions', total: totalReactions });
+    }
     for (const { key, label } of STAT_KEYS) {
       const list = asList(extras?.[key]);
       if (list) out.push({ key: String(key), label, total: list.total });
     }
     return out;
-  }, [extras, likedReelsCount]);
+  }, [extras, likedReelsCount, totalReactions]);
 
   const insights = extras?.insights || [];
   const profile = extras?.profile || [];
@@ -188,7 +197,7 @@ export function MoreDataView({ extras }: MoreDataViewProps) {
     hasInsightSection && (category === 'All' || category === 'Profile & insights');
   const showLists = category !== 'Profile & insights';
 
-  if (!extras || (availableSections.length === 0 && !hasInsightSection)) {
+  if (availableSections.length === 0 && !hasInsightSection && emojiStats.length === 0) {
     return (
       <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-2">
         <Info className="w-6 h-6 text-slate-400 mx-auto" />
@@ -220,13 +229,59 @@ export function MoreDataView({ extras }: MoreDataViewProps) {
               <div key={String(stat.key)}>
                 <div className="text-xs text-slate-500">{stat.label}</div>
                 <div className="text-lg sm:text-xl font-mono font-bold text-slate-900 mt-0.5 tabular-nums">
-                  {formatNum(stat.total)}
+                  <AnimatedNumber value={stat.total} />
                 </div>
               </div>
             ))}
           </div>
         )}
       </section>
+
+      {emojiStats.length > 0 && (
+        <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+                <Smile className="w-3.5 h-3.5 text-amber-500" />
+                <span>Most reacted emoji</span>
+              </p>
+              <div className="flex items-baseline gap-2.5 mt-1">
+                <span className="text-4xl leading-none">{emojiStats[0].emoji}</span>
+                <span className="text-2xl font-mono font-bold text-slate-900 tabular-nums">
+                  <AnimatedNumber value={emojiStats[0].count} />
+                </span>
+                <span className="text-xs text-slate-500">reactions</span>
+              </div>
+            </div>
+            <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+              <AnimatedNumber value={totalReactions} /> reactions in all chats
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {emojiStats.map((stat, idx) => (
+              <span
+                key={stat.emoji}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs tabular-nums ${
+                  idx === 0
+                    ? 'border-rose-200 bg-rose-50 text-rose-700 font-semibold'
+                    : 'border-slate-200 bg-slate-50 text-slate-700'
+                }`}
+              >
+                <span className="text-sm leading-none">{stat.emoji}</span>
+                <span className="font-mono">{formatNum(stat.count)}</span>
+              </span>
+            ))}
+            {totalReactions > listedEmojiReactions && (
+              <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-mono text-slate-500 tabular-nums">
+                +{formatNum(totalReactions - listedEmojiReactions)} more
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            Counted from message reactions in your chats (HTML and JSON exports). Notes: read on this device only.
+          </p>
+        </section>
+      )}
 
       <section className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {CATEGORIES.map((cat) => {

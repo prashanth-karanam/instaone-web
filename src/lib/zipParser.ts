@@ -3,7 +3,36 @@ import type { RawInstagramExportFile } from './instagramParser';
 import { parseInstagramHtmlExport } from './htmlExportParser';
 import { extractExtrasFromUnzipped, type ExportExtras } from './exportExtras';
 
-/** Opens an Instagram export ZIP once and returns all files inside. */
+/**
+ * Files inside an Instagram export that the app can read. Photos and videos are
+ * skipped before decompression, so a large ZIP with media does not fill the
+ * phone's memory.
+ */
+const EXTRAS_FILE_RE =
+  /(?:followers_and_following\/(?:followers_1|following|blocked_profiles|restricted_profiles|pending_follow_requests|recently_unfollowed_profiles)|likes\/(?:liked_posts|liked_comments)|comments\/post_comments_\d+|saved\/(?:saved_posts|saved_collections)|story_interactions\/(?:stories_viewed|story_likes|polls)|recent_searches\/(?:recent_searches|word_or_phrase_searches|profile_searches)|link_history\/link_history|\/media\/(?:reels|stories|reposts)|ads_and_topics\/(?:posts_viewed|videos_watched|ads_viewed)|instagram_profile_information|past_instagram_insights\/(?:audience_insights|content_interactions|profiles_reached))\.(?:html|json)$/;
+
+/** True for chat pages, chat JSON and the extra activity pages in the export. */
+export function isNeededExportFile(name: string): boolean {
+  const lower = String(name || '').toLowerCase().replace(/\\/g, '/');
+  if (!lower || lower.endsWith('/') || lower.includes('__macosx')) return false;
+  const isJson = lower.endsWith('.json');
+  const isHtml = lower.endsWith('.html');
+  if (!isJson && !isHtml) return false;
+  if (isHtml && lower.includes('/messages/inbox/') && /\/message[^/]*\.html$/.test(lower)) {
+    return true;
+  }
+  if (isJson && lower.includes('/messages/')) return true;
+  return EXTRAS_FILE_RE.test(lower);
+}
+
+function describeZipError(message: string): string {
+  if (/invalid zip|unexpected eof|corrupt|invalid|truncated/i.test(message)) {
+    return 'This ZIP could not be read. It may be incomplete or damaged. Download the export from Instagram again and pick the ZIP file itself (not a file inside an unzipped folder or part of a split archive).';
+  }
+  return `Failed to read ZIP archive: ${message}`;
+}
+
+/** Opens an Instagram export ZIP once and returns the files the app needs. */
 export async function unzipArchive(
   zipFileOrBuffer: File | Blob | ArrayBuffer | Uint8Array
 ): Promise<Unzipped> {
@@ -18,10 +47,28 @@ export async function unzipArchive(
     uint8 = new Uint8Array(arrayBuf);
   }
 
+  if (uint8.length === 0) {
+    throw new Error('This file is empty. Choose the export .zip file that Instagram gave you.');
+  }
+
+  // ZIP files start with "PK". HTML error pages and renamed files do not.
+  const looksLikeZip = uint8.length >= 4 && uint8[0] === 0x50 && uint8[1] === 0x4b;
+  if (!looksLikeZip) {
+    const head = strFromU8(uint8.subarray(0, 64)).trimStart().toLowerCase();
+    if (head.startsWith('<')) {
+      throw new Error(
+        'This file is a web page, not a ZIP archive. Open the export link from Instagram again and download the .zip file.'
+      );
+    }
+    throw new Error(
+      'This file is not a ZIP archive. Choose the Instagram export .zip file itself. Do not rename it or unzip it first.'
+    );
+  }
+
   return new Promise<Unzipped>((resolve, reject) => {
-    unzip(uint8, (err, data) => {
+    unzip(uint8, { filter: (file) => isNeededExportFile(file.name) }, (err, data) => {
       if (err) {
-        reject(new Error(`Failed to read ZIP archive: ${err.message}`));
+        reject(new Error(describeZipError(err.message || String(err))));
       } else {
         resolve(data);
       }

@@ -26,30 +26,41 @@ html {
   0% { color: #e11d48; transform: scale(1.12); }
   100% { transform: scale(1); }
 }
+@keyframes rw-row-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes rw-row-flash {
+  0% { background-color: rgba(225, 29, 72, 0.09); }
+  100% { background-color: transparent; }
+}
 
 .anim-view { animation: rw-view-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .anim-fade { animation: rw-fade-in 200ms ease-out both; }
 .anim-pop { animation: rw-pop-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .anim-toast { animation: rw-toast-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .anim-num { display: inline-block; animation: rw-num-pop 420ms ease-out; }
+.anim-row-in { animation: rw-row-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.row-flash { animation: rw-row-flash 1000ms ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .anim-view, .anim-fade, .anim-pop, .anim-toast, .anim-num { animation: none !important; }
+  .anim-view, .anim-fade, .anim-pop, .anim-toast, .anim-num, .anim-row-in, .row-flash { animation: none !important; }
   * { transition-duration: 0.01ms !important; }
 }
 
 @layer base {
   :root {
-    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    /* System fonts only: the page makes no Google Fonts request. */
+    font-family: "DM Sans", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   h1, h2, h3, h4, .font-display {
-    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   .font-mono {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", SFMono-Regular, Menlo, Consolas, monospace;
     font-variant-numeric: tabular-nums;
   }
 }

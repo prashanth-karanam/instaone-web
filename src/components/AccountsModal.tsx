@@ -2,7 +2,8 @@ import { Download, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import type { AccountVault } from '../types/reel';
 import { formatNum } from '../lib/telemetry';
 import { DiscordLink } from './DiscordLink';
-import { APP_NAME } from '../version';
+import { GitHubMark } from './SiteFooter';
+import { APP_NAME, GITHUB_URL } from '../version';
 
 interface AccountsModalProps {
   isOpen: boolean;
@@ -167,7 +168,22 @@ export function AccountsModal({
           {updateStatus && (
             <p className="text-[11px] text-slate-600 text-right">{updateStatus}</p>
           )}
-          <DiscordLink variant="pill" className="w-full" />
+          <div className="grid grid-cols-2 gap-2.5">
+            <DiscordLink variant="pill" className="w-full" />
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold px-4 py-2.5 transition-all active:scale-[0.98] cursor-pointer"
+            >
+              <GitHubMark className="w-4 h-4" />
+              <span>GitHub</span>
+            </a>
+          </div>
+          <p className="text-[10px] text-slate-400 leading-relaxed text-center">
+            Your data stays on this device. Nothing is uploaded or shared. The only outside request is GitHub
+            (update check).
+          </p>
         </div>
       </div>
     </div>

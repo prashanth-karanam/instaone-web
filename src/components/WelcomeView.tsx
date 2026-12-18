@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { BarChart3, Eye, FileJson, Image as ImageIcon, Lock, Upload } from 'lucide-react';
+import { BarChart3, Eye, FileJson, Image as ImageIcon, Lock, ShieldCheck, Upload } from 'lucide-react';
 import { Logo } from './Logo';
 import { DiscordLink } from './DiscordLink';
-import { APP_NAME } from '../version';
+import { GitHubMark } from './SiteFooter';
+import { APP_NAME, GITHUB_URL } from '../version';
 
 interface WelcomeViewProps {
   onImportZipFile: (files: FileList) => Promise<void>;
@@ -59,7 +60,7 @@ export function WelcomeView({ onImportZipFile, isBusy, errorMessage }: WelcomeVi
             See who actually runs your Instagram Reels inbox.
           </h1>
           <p className="text-base text-slate-600 leading-relaxed max-w-2xl mx-auto">
-            Upload your official Instagram export ZIP. Chats, likes, saves, comments, searches, connections and more are read on this device in your browser. Nothing is sent to a server, and your file never leaves your device.
+            Choose your official Instagram export ZIP. Chats, likes, saves, reactions, searches, connections and more are read on this device in your browser. No login, no account, no server.
           </p>
         </div>
 
@@ -82,7 +83,9 @@ export function WelcomeView({ onImportZipFile, isBusy, errorMessage }: WelcomeVi
                 {isBusy ? 'Reading your export ZIP...' : isDragging ? 'Drop your export ZIP here' : 'Drop your Instagram export .ZIP here'}
               </div>
               <div className="text-xs text-slate-500 max-w-lg">
-                Get it from Instagram: Settings → Your activity → Download your information → Export to device. Both the new HTML export and the older JSON export work.
+                {isBusy
+                  ? 'Large exports can take 1–2 minutes on a phone. Keep this tab open and wait for the import to finish for the most accurate result.'
+                  : 'Get it from Instagram: Settings → Your activity → Download your information → Export to device. Both the new HTML export and the older JSON export work.'}
               </div>
             </div>
             <button
@@ -116,8 +119,35 @@ export function WelcomeView({ onImportZipFile, isBusy, errorMessage }: WelcomeVi
           </div>
         )}
 
-        <div className="flex items-center justify-center">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-left space-y-2">
+          <div className="flex items-center gap-2 text-sm font-display font-bold text-emerald-900">
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span>Your data does not leave your phone</span>
+          </div>
+          <ul className="text-xs text-emerald-900/90 leading-relaxed space-y-1 list-disc pl-4">
+            <li>The export ZIP is opened in your browser. Chats, likes, reactions and the rest are stored only in this browser on this device.</li>
+            <li>
+              No login, no account, no backend server. Nothing is uploaded or shared, so the local data is not
+              encrypted: there is nothing to protect in transit because it never leaves your device.
+            </li>
+            <li>
+              The only outside request is GitHub: a small version check for app updates. Update buttons open GitHub in
+              a new tab. There is no other third-party server.
+            </li>
+          </ul>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
           <DiscordLink variant="pill" />
+          <a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold px-4 py-2.5 transition-all active:scale-[0.98] cursor-pointer"
+          >
+            <GitHubMark className="w-4 h-4" />
+            <span>Support on GitHub</span>
+          </a>
         </div>
       </section>
 
@@ -129,7 +159,8 @@ export function WelcomeView({ onImportZipFile, isBusy, errorMessage }: WelcomeVi
             <span>Full Export ZIP Read</span>
           </h3>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Reads every chat file plus likes, saves, comments, searches and connections from the ZIP.
+            Reads chat files plus likes, saves, comments, reactions, searches and connections. Shows the fastest
+            reaction to a Reel, busiest reel hour and day, top emoji and total liked Reels.
           </p>
         </div>
         <div className="space-y-1.5">

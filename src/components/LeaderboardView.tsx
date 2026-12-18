@@ -1,12 +1,16 @@
-import { Search, Sparkles, ArrowRight } from 'lucide-react';
-import type { FilterType, FriendDossier, GlobalStats, SortField } from '../types/reel';
-import { formatNum } from '../lib/telemetry';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { ArrowRight, CalendarDays, Clock, Heart, Info, Search, Send, Smile, Sparkles, Zap } from 'lucide-react';
+import type { ExportHighlights, FilterType, FriendDossier, GlobalStats, SortField } from '../types/reel';
+import { formatDateKey, formatHourLabel, formatNum, formatReactionTime } from '../lib/telemetry';
+import { AnimatedNumber } from './AnimatedNumber';
 import { Avatar } from './Avatar';
 
 interface LeaderboardViewProps {
   allFriends: FriendDossier[];
   filteredFriends: FriendDossier[];
   globalStats: GlobalStats;
+  highlights: ExportHighlights;
+  likedReelsCount?: number;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   activeFilter: FilterType;
@@ -26,10 +30,68 @@ const FILTER_OPTIONS: Array<{ id: FilterType; label: string }> = [
   { id: 'balanced', label: 'Balanced' },
 ];
 
+interface HighlightTile {
+  key: string;
+  label: string;
+  icon: ReactNode;
+  value: ReactNode;
+  sub: string;
+}
+
+/**
+ * FLIP animation for rank changes: rows slide from their old spot to the new
+ * one, and rows that moved get a short, soft background flash. Disabled when
+ * the user prefers reduced motion.
+ */
+function useLeaderboardFlip(friends: FriendDossier[]) {
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const prevTops = useRef(new Map<string, number>());
+  const orderKey = friends.map((f) => f.id).join('|');
+
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return;
+    const reduce =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const nextTops = new Map<string, number>();
+
+    for (const f of friends) {
+      const el = rowRefs.current.get(f.id);
+      if (!el) continue;
+      const top = el.getBoundingClientRect().top;
+      nextTops.set(f.id, top);
+      const prev = prevTops.current.get(f.id);
+      if (!reduce && prev !== undefined && Math.abs(prev - top) > 1) {
+        const delta = prev - top;
+        if (typeof el.animate === 'function') {
+          el.animate(
+            [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
+            { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          );
+        }
+        el.classList.remove('row-flash');
+        void el.offsetWidth;
+        el.classList.add('row-flash');
+        window.setTimeout(() => el.classList.remove('row-flash'), 1100);
+      }
+    }
+    prevTops.current = nextTops;
+    // Only re-run when the order of rows changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderKey]);
+
+  return (id: string) => (el: HTMLDivElement | null) => {
+    if (el) rowRefs.current.set(id, el);
+    else rowRefs.current.delete(id);
+  };
+}
+
 export function LeaderboardView({
   allFriends,
   filteredFriends,
   globalStats,
+  highlights,
+  likedReelsCount = 0,
   searchQuery,
   onSearchChange,
   activeFilter,
@@ -39,8 +101,111 @@ export function LeaderboardView({
   onSelectFriend,
   onOpenWrappedStory,
 }: LeaderboardViewProps) {
+  const setRowRef = useLeaderboardFlip(filteredFriends);
+
+  const tiles: HighlightTile[] = [];
+  const reaction = highlights.fastestReelReaction;
+  const reply = highlights.fastestReelReply;
+
+  if (reaction || reply) {
+    if (reaction) {
+      const place = reaction.friendName && reaction.friendName !== reaction.actor ? ` · ${reaction.friendName}` : '';
+      tiles.push({
+        key: 'reaction',
+        label: 'Fastest reaction to a Reel',
+        icon: <Zap className="w-3.5 h-3.5 text-rose-500" />,
+        value: formatReactionTime(reaction.seconds, reaction.granularitySeconds),
+        sub: `${reaction.actor} reacted ${reaction.emoji} to your Reel${place}`,
+      });
+    } else if (reply) {
+      const place = reply.friendName && reply.friendName !== reply.actor ? ` in ${reply.friendName}` : '';
+      tiles.push({
+        key: 'reply',
+        label: 'Fastest reply to a Reel',
+        icon: <Zap className="w-3.5 h-3.5 text-rose-500" />,
+        value: formatReactionTime(reply.seconds, reply.granularitySeconds),
+        sub: `${reply.actor} replied${place}`,
+      });
+    }
+    if (reaction && reply) {
+      tiles.push({
+        key: 'reel-reply',
+        label: 'Fastest reply to a Reel',
+        icon: <Zap className="w-3.5 h-3.5 text-amber-500" />,
+        value: formatReactionTime(reply.seconds, reply.granularitySeconds),
+        sub: `${reply.actor} replied to a Reel${reply.friendName && reply.friendName !== reply.actor ? ` · ${reply.friendName}` : ''}`,
+      });
+    }
+  }
+
+  if (highlights.busiestReelHour) {
+    tiles.push({
+      key: 'busiest-hour',
+      label: 'Busiest reel hour',
+      icon: <Clock className="w-3.5 h-3.5 text-indigo-500" />,
+      value: formatHourLabel(highlights.busiestReelHour.hour),
+      sub: `${formatNum(highlights.busiestReelHour.count)} reels shared at this hour`,
+    });
+  }
+
+  if (highlights.busiestReelDate) {
+    tiles.push({
+      key: 'busiest-date',
+      label: 'Busiest reel day',
+      icon: <CalendarDays className="w-3.5 h-3.5 text-indigo-500" />,
+      value: formatDateKey(highlights.busiestReelDate.date),
+      sub: `${formatNum(highlights.busiestReelDate.count)} reels shared on this day`,
+    });
+  }
+
+  const topEmoji = highlights.emojiStats[0];
+  if (topEmoji) {
+    tiles.push({
+      key: 'top-emoji',
+      label: 'Top reacted emoji',
+      icon: <Smile className="w-3.5 h-3.5 text-amber-500" />,
+      value: (
+        <>
+          <span className="text-xl leading-none align-middle mr-1">{topEmoji.emoji}</span>
+          <AnimatedNumber value={topEmoji.count} />
+        </>
+      ),
+      sub: `${formatNum(highlights.totalReactions)} reactions in all chats`,
+    });
+  }
+
+  if (highlights.topSendHour) {
+    tiles.push({
+      key: 'send-hour',
+      label: 'Your top reel hour',
+      icon: <Send className="w-3.5 h-3.5 text-emerald-600" />,
+      value: formatHourLabel(highlights.topSendHour.hour),
+      sub: `${formatNum(highlights.topSendHour.count)} reels sent by you`,
+    });
+  }
+
+  if (likedReelsCount > 0) {
+    tiles.push({
+      key: 'liked-reels',
+      label: 'Reels you liked',
+      icon: <Heart className="w-3.5 h-3.5 text-rose-500" />,
+      value: <AnimatedNumber value={likedReelsCount} />,
+      sub: 'From liked posts in your export',
+    });
+  }
+
   return (
     <div className="space-y-6">
+      {/* Wait note: large export ZIPs take time to read on a phone. */}
+      <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-[11px] sm:text-xs text-amber-900 leading-relaxed">
+        <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+        <p>
+          <strong className="font-semibold">Wait at least 1–2 minutes</strong> after you choose a full
+          export ZIP. Big ZIP files (some are over 200 MB) read slowly on phones. Let the import finish
+          for the most accurate result.
+        </p>
+      </div>
+
       {/* Summary KPI strip */}
       <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-slate-200">
@@ -48,8 +213,8 @@ export function LeaderboardView({
             <p className="text-xs font-medium text-slate-500">
               Inbox Leaderboard · {allFriends.length} {allFriends.length === 1 ? 'thread' : 'threads'}
             </p>
-            <h2 className="text-xl sm:text-2xl font-display font-extrabold text-slate-900 tracking-tight">
-              {formatNum(globalStats.totalReels)} Reels Exchanged
+            <h2 className="text-xl sm:text-2xl font-display font-extrabold text-slate-900 tracking-tight tabular-nums">
+              <AnimatedNumber value={globalStats.totalReels} /> Reels Exchanged
             </h2>
           </div>
 
@@ -67,13 +232,16 @@ export function LeaderboardView({
           <div>
             <div className="text-xs text-slate-500">Messages Parsed</div>
             <div className="text-lg sm:text-xl font-mono font-bold text-slate-900 mt-0.5 tabular-nums">
-              {formatNum(globalStats.totalMessages)}
+              <AnimatedNumber value={globalStats.totalMessages} />
             </div>
           </div>
           <div>
             <div className="text-xs text-slate-500">Peak Streak</div>
             <div className="text-lg sm:text-xl font-mono font-bold text-slate-900 mt-0.5 tabular-nums">
-              {globalStats.maxStreak > 0 ? `${globalStats.maxStreak} days` : '—'}
+              <AnimatedNumber
+                value={globalStats.maxStreak}
+                format={(n) => (n > 0 ? `${n} days` : '—')}
+              />
             </div>
           </div>
           <div>
@@ -90,6 +258,38 @@ export function LeaderboardView({
           </div>
         </div>
       </section>
+
+      {/* Whole-export highlights: fastest reaction, busiest hour/day, top emoji, liked Reels */}
+      {tiles.length > 0 && (
+        <section
+          aria-label="Top highlights from your export"
+          className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-display font-bold text-slate-900">Top highlights</h3>
+            <span className="text-[11px] font-mono text-slate-400">from all chats in this ZIP</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+            {tiles.map((tile) => (
+              <div
+                key={tile.key}
+                className="rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-3 min-w-0"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                  {tile.icon}
+                  <span className="truncate">{tile.label}</span>
+                </div>
+                <div className="mt-1 text-base sm:text-lg font-mono font-bold text-slate-900 tabular-nums truncate">
+                  {tile.value}
+                </div>
+                <div className="text-[10px] text-slate-500 leading-snug mt-0.5 line-clamp-2" title={tile.sub}>
+                  {tile.sub}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Search, Segmented Filter & Sort Controls */}
       <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -162,13 +362,14 @@ export function LeaderboardView({
       ) : (
         <div
           data-tour="board"
-          className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100 overflow-hidden"
+          className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100"
         >
           {filteredFriends.map((f) => {
             return (
               <div
                 key={f.id}
-                className="p-4 sm:p-5 hover:bg-slate-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                ref={setRowRef(f.id)}
+                className="anim-row-in first:rounded-t-2xl last:rounded-b-2xl p-4 sm:p-5 hover:bg-slate-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <span className="w-7 text-center font-mono text-sm font-bold text-slate-400 shrink-0 tabular-nums">
@@ -213,7 +414,7 @@ export function LeaderboardView({
                   {/* Total Reels */}
                   <div className="text-right min-w-[76px]">
                     <div className="text-base font-mono font-bold text-slate-900 tabular-nums">
-                      <span key={f.totalReels} className="anim-num">{formatNum(f.totalReels)}</span>
+                      <AnimatedNumber value={f.totalReels} />
                     </div>
                     <div className="text-[11px] text-slate-500">reels</div>
                   </div>

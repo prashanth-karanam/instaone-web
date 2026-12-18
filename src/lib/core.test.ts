@@ -5,14 +5,17 @@ import { decodeIgMojibake, extractReelShortcode, getInitials } from './mojibake'
 import { gradeFor, parseLikes, scoreFeed } from './feedScoring';
 import {
   aggregateGlobalStats,
+  buildHighlightsFallback,
   computeNightScore,
   computeRatio,
   computeResponseReflex,
   computeStreakStats,
+  formatDateKey,
   formatNum,
+  formatReactionTime,
 } from './telemetry';
 import { parseInstagramExportFiles } from './instagramParser';
-import { extractInstagramJsonFromZip } from './zipParser';
+import { extractInstagramJsonFromZip, isNeededExportFile, unzipArchive } from './zipParser';
 import { parseInstagramHtmlExport } from './htmlExportParser';
 import { buildRoastPrompt, generateLocalAiRoast } from './aiRoast';
 import { extractExtrasFromUnzipped } from './exportExtras';
@@ -144,6 +147,13 @@ test('parseInstagramExportFiles merges multi-file threads, deduplicates, infers 
   assert.equal(maya.reactions[0].emoji, '💀');
   assert.equal(maya.totalReelLikes, null);
   assert.equal(maya.responseReflex, '45s median reply');
+  assert.equal(maya.fastestReelReplySeconds, 45);
+  assert.equal(parsed.highlights.fastestReelReply?.seconds, 45);
+  assert.equal(parsed.highlights.fastestReelReply?.actor, 'Alex');
+  assert.equal(parsed.highlights.totalReactions, 1);
+  assert.deepEqual(parsed.highlights.emojiStats, [{ emoji: '💀', count: 1 }]);
+  assert.equal(parsed.highlights.totalReels, 3);
+  assert.equal(parsed.highlights.reelsSent, 1);
 });
 
 test('filterAndSortFriends and aggregateGlobalStats work deterministically', () => {
@@ -269,6 +279,100 @@ test('scoreFeed never produces NaN on an empty sample', () => {
   assert.equal(empty.grade, '—');
   assert.ok(Number.isFinite(empty.variety));
   assert.ok(empty.recommendations.length > 0);
+});
+
+test('HTML reactions, fastest reel reaction/reply and emoji totals are computed from chat pages', () => {
+  const block = (sender: string, time: string, inner: string, reactions = '') =>
+    `<div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder"><h2 class="_3-95 _2pim">${sender}</h2><div class="_3-95 _a6-p"><div><div></div>${inner}<div></div></div><div></div>${reactions}</div><div class="_3-94 _a6-o">${time}</div></div>`;
+  const reel = (name: string, who: string, caption: string) =>
+    `<div>${who} sent an attachment.</div><div><div><div>${caption}</div><div>creator</div><div><a href="https://www.instagram.com/reel/${name}/">https://www.instagram.com/reel/${name}/</a></div></div></div>`;
+  const html = `<html><body><h1>bestie</h1>
+    ${block('bestie', 'Dec 08, 2026 12:00 pm', reel('BESTIE1', 'bestie', 'Cat clip'), '<ul class="_a6-q"><li><span>😂me</span></li></ul>')}
+    ${block('me', 'Dec 08, 2026 12:02 pm', reel('MINE1', 'You', 'My clip'), '<ul class="_a6-q"><li><span>🔥bestie</span></li></ul>')}
+    ${block('bestie', 'Dec 08, 2026 12:03 pm', '<div>Reacted 🔥 to your message </div>')}
+    ${block('me', 'Dec 08, 2026 12:05 pm', reel('MINE2', 'You', 'Second clip'))}
+    ${block('bestie', 'Dec 08, 2026 12:06 pm', '<div>lol</div>')}
+  </body></html>`;
+  const thread = parseInstagramHtmlExport(html, 'inbox/bestie_1/message_1.html');
+  assert.ok(thread);
+  // Reaction list text must not leak into the message content.
+  assert.equal(thread.messages[0].share?.share_text, 'Cat clip');
+  assert.equal(thread.messages[0].reactions?.[0]?.reaction, '😂');
+  assert.equal(thread.messages[0].reactions?.[0]?.actor, 'me');
+  assert.equal(thread.messages[2].content, 'Reacted 🔥 to your message');
+
+  const parsed = parseInstagramExportFiles([{ fileName: 'message_1.html', data: thread }], {
+    nowMs: Date.UTC(2026, 11, 8, 13, 0),
+  });
+  assert.equal(parsed.friends.length, 1);
+  const bestie = parsed.friends[0];
+  assert.equal(bestie.name, 'bestie');
+  assert.equal(bestie.totalReels, 3);
+  assert.equal(bestie.friendCount, 1);
+  assert.equal(bestie.youCount, 2);
+
+  // The "Reacted 🔥" event comes 1 minute after my Reel; HTML labels are minute-only.
+  assert.equal(bestie.fastestReelReactionSeconds, 60);
+  assert.equal(bestie.fastestReelReplySeconds, 60);
+  const h = parsed.highlights;
+  assert.equal(h.fastestReelReaction?.seconds, 60);
+  assert.equal(h.fastestReelReaction?.emoji, '🔥');
+  assert.equal(h.fastestReelReaction?.actor, 'bestie');
+  assert.equal(h.fastestReelReaction?.granularitySeconds, 60);
+  assert.equal(h.fastestReelReply?.seconds, 60);
+  assert.equal(h.fastestReelReply?.actor, 'bestie');
+  // 🔥 is counted once (from the Reacted event), not twice from the message reaction list.
+  const fire = h.emojiStats.find((e) => e.emoji === '🔥');
+  const joy = h.emojiStats.find((e) => e.emoji === '😂');
+  assert.equal(fire?.count, 1);
+  assert.equal(joy?.count, 1);
+  assert.equal(h.totalReactions, 2);
+  assert.equal(h.busiestReelHour?.count, 3);
+  assert.equal(h.busiestReelDate?.count, 3);
+  assert.equal(h.topSendHour?.count, 2);
+  assert.equal(h.topSendDate?.count, 2);
+  assert.equal(h.totalReels, 3);
+  assert.equal(h.reelsSent, 2);
+});
+
+test('formatReactionTime, formatDateKey and fallback highlights handle old vaults', () => {
+  assert.equal(formatReactionTime(45), '45s');
+  assert.equal(formatReactionTime(0), 'under 1s');
+  assert.equal(formatReactionTime(0, 60), 'under 1 min');
+  assert.equal(formatReactionTime(60, 60), '1m');
+  assert.equal(formatReactionTime(150), '2m 30s');
+  assert.equal(formatReactionTime(null), '—');
+  assert.equal(formatDateKey('2026-12-08'), 'Dec 8, 2026');
+  assert.equal(formatDateKey(null), '—');
+
+  const demo = buildHighlightsFallback(DEMO_FRIENDS);
+  assert.ok(demo.emojiStats.length > 0);
+  assert.ok(demo.totalReactions > 0);
+  assert.ok(demo.busiestReelHour && demo.busiestReelHour.count > 0);
+  assert.equal(demo.busiestReelDate, null);
+});
+
+test('unzipArchive skips media, keeps messages and extras, and explains bad files', async () => {
+  assert.equal(isNeededExportFile('your_instagram_activity/messages/inbox/a/message_1.html'), true);
+  assert.equal(isNeededExportFile('your_instagram_activity/likes/liked_posts.html'), true);
+  assert.equal(isNeededExportFile('media/posts/photo.jpg'), false);
+  assert.equal(isNeededExportFile('__MACOSX/._message_1.html'), false);
+
+  const zipData = zipSync({
+    'media/posts/photo.jpg': strToU8('x'.repeat(20000)),
+    'your_instagram_activity/messages/inbox/bestie_1/message_1.html': strToU8(
+      '<h1>bestie</h1><div class="pam"><h2>bestie</h2><div class="_3-95 _a6-p"><div><div>hi</div></div></div><div class="_3-94 _a6-o">Dec 08, 2026 12:00 pm</div></div>'
+    ),
+    'your_instagram_activity/likes/liked_posts.html': strToU8('<main></main>'),
+  });
+  const unzipped = await unzipArchive(zipData);
+  assert.ok(!('media/posts/photo.jpg' in unzipped));
+  assert.ok('your_instagram_activity/messages/inbox/bestie_1/message_1.html' in unzipped);
+  assert.ok('your_instagram_activity/likes/liked_posts.html' in unzipped);
+
+  await assert.rejects(() => unzipArchive(strToU8('<html>not a zip</html>')), /web page, not a ZIP/i);
+  await assert.rejects(() => unzipArchive(strToU8('plain text')), /not a ZIP archive/i);
+  await assert.rejects(() => unzipArchive(new Uint8Array()), /empty/i);
 });
 
 test('extractExtrasFromUnzipped reads extra HTML export files without login data', () => {

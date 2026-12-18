@@ -5,6 +5,7 @@ import {
   HelpCircle,
   Image as ImageIcon,
   Layers,
+  RefreshCw,
   Trophy,
   Upload,
 } from 'lucide-react';
@@ -13,7 +14,7 @@ import { filterAndSortFriends } from './lib/filter';
 import { parseInstagramExportFiles } from './lib/instagramParser';
 import { parseInstaArchive } from './lib/zipParser';
 import { hasAnyExtras } from './lib/exportExtras';
-import { aggregateGlobalStats } from './lib/telemetry';
+import { aggregateGlobalStats, buildHighlightsFallback } from './lib/telemetry';
 import {
   deleteAccountVault,
   getActiveAccountKey,
@@ -36,6 +37,7 @@ import { Avatar } from './components/Avatar';
 import { Logo } from './components/Logo';
 import { DiscordLink } from './components/DiscordLink';
 import { UpdateNotice } from './components/UpdateNotice';
+import { SiteFooter } from './components/SiteFooter';
 import { checkForUpdate, type UpdateInfo } from './lib/update';
 import { APP_NAME, APP_VERSION_NAME } from './version';
 
@@ -185,6 +187,12 @@ export default function App() {
 
   const globalStats = useMemo(() => aggregateGlobalStats(friends), [friends]);
 
+  // New imports carry highlights computed from every chat; old vaults use a fallback.
+  const highlights = useMemo(
+    () => activeVault?.highlights ?? buildHighlightsFallback(friends),
+    [activeVault, friends]
+  );
+
   const persistAndActivateVault = async (vault: AccountVault) => {
     await saveAccountVault(vault);
     const updatedList = await listSavedVaults();
@@ -200,9 +208,13 @@ export default function App() {
     setIsBusy(true);
     setErrorMessage(null);
     try {
-      const zipFile = Array.from(fileList).find((file) => file.name.toLowerCase().endsWith('.zip'));
+      const picked = Array.from(fileList);
+      // Android file pickers sometimes hide the .zip extension; accept a single file too.
+      const zipFile =
+        picked.find((file) => file.name.toLowerCase().endsWith('.zip')) ||
+        (picked.length === 1 ? picked[0] : undefined);
       if (!zipFile) {
-        setErrorMessage('Please select the Instagram export .ZIP file.');
+        setErrorMessage('Please choose the Instagram export .zip file.');
         return;
       }
       const { threads: parsedInputs, extras } = await parseInstaArchive(zipFile);
@@ -235,6 +247,7 @@ export default function App() {
         updatedAt: Date.now(),
         detectedViewerName: result.detectedViewerName,
         extras: extrasFound ? extras : existing?.extras,
+        highlights: result.highlights || existing?.highlights,
         friends: mergedFriends,
       };
       await persistAndActivateVault(vault);
@@ -441,6 +454,19 @@ export default function App() {
                   <span>Import export ZIP</span>
                 </button>
                 <DiscordLink variant="pill" className="w-full" />
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  <span className="text-[11px] font-mono text-slate-400">v{APP_VERSION_NAME}</span>
+                  <button
+                    type="button"
+                    disabled={isCheckingUpdate}
+                    onClick={() => void runUpdateCheck(true)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer transition-all active:scale-[0.98]"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                    <span>{isCheckingUpdate ? 'Checking...' : 'Check for updates'}</span>
+                  </button>
+                </div>
+                {updateStatus && <p className="text-[11px] text-slate-500 leading-snug">{updateStatus}</p>}
               </div>
             </aside>
 
@@ -451,6 +477,8 @@ export default function App() {
                   allFriends={friends}
                   filteredFriends={filteredFriends}
                   globalStats={globalStats}
+                  highlights={highlights}
+                  likedReelsCount={activeVault.extras?.likedReelsCount || 0}
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
                   activeFilter={activeFilter}
@@ -493,10 +521,11 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 'more' && <MoreDataView extras={activeVault.extras} />}
+              {activeTab === 'more' && <MoreDataView extras={activeVault.extras} highlights={highlights} />}
             </div>
           </div>
         )}
+        <SiteFooter />
       </main>
 
       {/* Mobile Bottom Nav */}
@@ -532,7 +561,7 @@ export default function App() {
       <input
         ref={globalFileInputRef}
         type="file"
-        accept=".zip,application/zip,application/x-zip-compressed"
+        accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream"
         aria-label="Import an Instagram export ZIP file"
         onChange={async (e) => {
           const files = e.target.files;

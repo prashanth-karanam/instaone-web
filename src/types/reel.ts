@@ -9,6 +9,38 @@ export interface EmojiStat {
   count: number;
 }
 
+export interface ReelReactionHighlight {
+  seconds: number;
+  /** 60 for HTML exports (minute labels), 1 for JSON exports (millisecond stamps). */
+  granularitySeconds?: number;
+  emoji: string;
+  actor: string;
+  friendName: string;
+  reelUrl?: string;
+}
+
+export interface ReelReplyHighlight {
+  seconds: number;
+  granularitySeconds?: number;
+  actor: string;
+  friendName: string;
+}
+
+/** Whole-export highlights computed once from every chat in the ZIP. */
+export interface ExportHighlights {
+  /** Emoji reaction totals across all chats, highest first (capped list). */
+  emojiStats: EmojiStat[];
+  totalReactions: number;
+  fastestReelReaction: ReelReactionHighlight | null;
+  fastestReelReply: ReelReplyHighlight | null;
+  busiestReelHour: { hour: number; count: number } | null;
+  busiestReelDate: { date: string; count: number } | null;
+  topSendHour: { hour: number; count: number } | null;
+  topSendDate: { date: string; count: number } | null;
+  totalReels: number;
+  reelsSent: number;
+}
+
 export interface HashtagStat {
   tag: string;
   count: number;
@@ -79,6 +111,10 @@ export interface FriendDossier {
   topGenre: string;
   responseReflex: string | null;
   responseMedianSeconds: number | null;
+  /** Fastest reply message after a shared Reel in this chat, in seconds. */
+  fastestReelReplySeconds?: number | null;
+  /** Fastest emoji reaction on one of your Reels in this chat, in seconds. */
+  fastestReelReactionSeconds?: number | null;
   seenStatus: string;
   unseenCount: number;
   hourlyHistogram: number[];
@@ -113,6 +149,8 @@ export interface AccountVault {
   detectedViewerName?: string;
   /** Extra activity sections found in the export ZIP (likes, connections, searches, ...). */
   extras?: import('../lib/exportExtras').ExportExtras;
+  /** Whole-export highlights: fastest reel reaction, busiest reel hour/day, emoji totals. */
+  highlights?: ExportHighlights;
   friends: FriendDossier[];
 }
 

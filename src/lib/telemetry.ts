@@ -1,4 +1,10 @@
-import type { FriendDossier, GlobalStats } from '../types/reel';
+import type {
+  ExportHighlights,
+  FriendDossier,
+  GlobalStats,
+  ReelReactionHighlight,
+  ReelReplyHighlight,
+} from '../types/reel';
 
 export interface StreakStats {
   activeStreak: number;
@@ -157,6 +163,113 @@ export function formatHourLabel(hour24: number): string {
   const ampm = h >= 12 ? 'PM' : 'AM';
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${String(h12).padStart(2, '0')}:00 ${ampm}`;
+}
+
+/** Compact duration for reel reaction/reply times: "45s", "2m 10s", "1h 5m", "2d". */
+export function formatReactionTime(
+  seconds: number | null | undefined,
+  granularitySeconds = 1
+): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
+    return '—';
+  }
+  if (seconds < 1) {
+    return granularitySeconds >= 60 ? 'under 1 min' : 'under 1s';
+  }
+  if (seconds < 59.5) return `${Math.round(seconds)}s`;
+  if (seconds < 3600) {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.round(seconds - mins * 60);
+    if (secs >= 60) return `${mins + 1}m`;
+    return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+  }
+  if (seconds < 86400) {
+    const hours = Math.floor(seconds / 3600);
+    const mins = Math.round((seconds - hours * 3600) / 60);
+    if (mins >= 60) return `${hours + 1}h`;
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+  return `${Math.round(seconds / 86400)}d`;
+}
+
+/** "2026-12-08" -> "Dec 8, 2026" without timezone shifts. */
+export function formatDateKey(dateKey: string | null | undefined): string {
+  if (!dateKey) return '—';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return dateKey;
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(date.getTime())) return dateKey;
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/**
+ * Builds the highlights panel from saved friend rows alone. Used for vaults
+ * saved before highlights existed, and for the small prebuilt demo vaults.
+ */
+export function buildHighlightsFallback(friends: FriendDossier[]): ExportHighlights {
+  const emojiMap: Record<string, number> = {};
+  const hours = new Array<number>(24).fill(0);
+  let totalReels = 0;
+  let reelsSent = 0;
+  let fastestReply: ReelReplyHighlight | null = null;
+  let fastestReaction: ReelReactionHighlight | null = null;
+
+  for (const f of friends) {
+    totalReels += f.totalReels || 0;
+    reelsSent += f.youCount || 0;
+    for (let i = 0; i < 24; i++) hours[i] += f.hourlyHistogram?.[i] || 0;
+    for (const r of f.reactions || []) {
+      if (!r?.emoji) continue;
+      emojiMap[r.emoji] = (emojiMap[r.emoji] || 0) + (r.count || 0);
+    }
+    if (
+      typeof f.fastestReelReplySeconds === 'number' &&
+      (fastestReply === null || f.fastestReelReplySeconds < fastestReply.seconds)
+    ) {
+      fastestReply = {
+        seconds: f.fastestReelReplySeconds,
+        granularitySeconds: 1,
+        actor: f.name,
+        friendName: f.name,
+      };
+    }
+    if (
+      typeof f.fastestReelReactionSeconds === 'number' &&
+      (fastestReaction === null || f.fastestReelReactionSeconds < fastestReaction.seconds)
+    ) {
+      fastestReaction = {
+        seconds: f.fastestReelReactionSeconds,
+        granularitySeconds: 1,
+        emoji: f.reactions?.[0]?.emoji || '\u2764\uFE0F',
+        actor: f.name,
+        friendName: f.name,
+      };
+    }
+  }
+
+  const totalReactions = Object.values(emojiMap).reduce((sum, n) => sum + n, 0);
+  const emojiStats = Object.entries(emojiMap)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 80)
+    .map(([emoji, count]) => ({ emoji, count }));
+
+  let busiestReelHour: { hour: number; count: number } | null = null;
+  for (let h = 0; h < 24; h++) {
+    if (hours[h] > (busiestReelHour?.count || 0)) busiestReelHour = { hour: h, count: hours[h] };
+  }
+
+  return {
+    emojiStats,
+    totalReactions,
+    fastestReelReaction: fastestReaction,
+    fastestReelReply: fastestReply,
+    busiestReelHour,
+    busiestReelDate: null,
+    topSendHour: null,
+    topSendDate: null,
+    totalReels,
+    reelsSent,
+  };
 }
 
 export function aggregateGlobalStats(friends: FriendDossier[]): GlobalStats {
