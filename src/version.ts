@@ -11,7 +11,7 @@ export const DISCORD_URL = 'https://discord.gg/ZtuZnmYm';
 export const GITHUB_URL = 'https://github.com/prashanth-karanam';
 export const GITHUB_REPO_URL = 'https://github.com/prashanth-karanam/instaone-web';
 export const APP_REPO_URL = 'https://github.com/LoKL360/reel-wrapped';
-export const APP_RELEASES_URL = 'https://github.com/LoKL360/reel-wrapped/releases';
+export const APP_RELEASES_URL = 'https://github.com/prashanth-karanam/instaone-web/releases';
 export const CLI_URL = 'https://github.com/prashanth-karanam/instagram-reel-counter';
 
 /**

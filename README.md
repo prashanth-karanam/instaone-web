@@ -5,7 +5,8 @@
 InstaOne turns your official Instagram data export ZIP into a clean dashboard: every chat ranked by shared Reels, fastest reaction to a Reel, busiest reel hour and day, top emoji, liked Reels, streaks, replies, dossiers and shareable Story cards.
 
 [![Live site](https://img.shields.io/badge/live%20site-GitHub%20Pages-e11d48)](https://prashanth-karanam.github.io/instaone-web/)
-[![APK downloads](https://img.shields.io/github/downloads/LoKL360/reel-wrapped/total?label=APK%20downloads&color=5865F2)](https://github.com/LoKL360/reel-wrapped/releases)
+[![APK downloads](https://img.shields.io/github/downloads/prashanth-karanam/instaone-web/total?label=APK%20downloads&color=5865F2&v=2)](https://github.com/prashanth-karanam/instaone-web/releases)
+[![Older v2.6 downloads](https://img.shields.io/github/downloads/LoKL360/reel-wrapped/total?label=v2.6%20downloads&color=blue)](https://github.com/LoKL360/reel-wrapped/releases)
 [![Discord](https://img.shields.io/badge/community-Discord-5865F2)](https://discord.gg/ZtuZnmYm)
 
 ## Your data does not leave your phone
@@ -21,7 +22,7 @@ InstaOne turns your official Instagram data export ZIP into a clean dashboard: e
 | Version | Best for | Login? |
 | --- | --- | --- |
 | [Static site (GitHub Pages)](https://prashanth-karanam.github.io/instaone-web/) | Phone or PC. Nothing to install. Export the ZIP from Instagram and drop it in. | No |
-| [Android app (APK)](https://github.com/LoKL360/reel-wrapped/releases) | Optional app with Instagram sign-in and live Reel scan. | Yes, only in the app |
+| [Android app (APK)](https://github.com/prashanth-karanam/instaone-web/releases) | Optional app with Instagram sign-in and live Reel scan. | Yes, only in the app |
 | [Localhost](#run-locally) | Running this repo on your own computer. | No |
 | [CLI version](https://github.com/prashanth-karanam/instagram-reel-counter) | Terminal users who like Python scripts. | No |
 
@@ -35,10 +36,11 @@ InstaOne turns your official Instagram data export ZIP into a clean dashboard: e
 
 ### 2. Android app (APK)
 
-The optional app can sign in to Instagram and scan chats live, or import the same export ZIP. Signing in only happens inside the app on your device; the static site has no login at all.
+The optional app can sign in to Instagram and scan chats live, or import the same export ZIP. Signing in only happens inside the app on your device; the static site has no login at all. App source lives at [LoKL360/reel-wrapped](https://github.com/LoKL360/reel-wrapped).
 
-- Download the latest APK from **[Releases → reel-wrapped.apk](https://github.com/LoKL360/reel-wrapped/releases)**.
-- In the app, open **Vaults → Check for updates** to check for a newer build. The app also checks the update file on GitHub at launch, every 5 minutes, and when it returns to the front.
+- Download the latest APK: **[reel-wrapped.apk (v2.7)](https://github.com/prashanth-karanam/instaone-web/releases/download/v2.7/reel-wrapped.apk)**. All builds are on the **[Releases page](https://github.com/prashanth-karanam/instaone-web/releases)**.
+- v2.7 installs over v2.6 without uninstalling (same signing key). It fixes ZIP import for the newer HTML export, adds the new highlights and animations, and adds **Check for updates**.
+- In the app, open **Vaults → Check for updates** (or the sidebar button). The app also checks the update file on GitHub at launch, every 5 minutes, and when it returns to the front.
 - Android may ask you to allow installs from your browser or file manager. That is normal for an APK outside the Play Store.
 
 ### 3. CLI version
@@ -81,7 +83,7 @@ Your export is processed on your device. Nothing is uploaded. No encryption is n
 
 - **Static site**: open the **Vaults** button (top right) or the sidebar card → **Check for updates**.
 - **Android app**: **Vaults → Check for updates**.
-- Both read one small file: `https://raw.githubusercontent.com/LoKL360/app-updates/main/reel-wrapped.json` → [LoKL360/app-updates](https://github.com/LoKL360/app-updates).
+- Both read one small file: `https://raw.githubusercontent.com/LoKL360/app-updates/main/reel-wrapped.json` → [LoKL360/app-updates](https://github.com/LoKL360/app-updates). The update file is edited only on GitHub; the static site never sends your data with it.
 
 ## Support
 
