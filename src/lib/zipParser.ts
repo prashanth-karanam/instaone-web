@@ -3,6 +3,23 @@ import type { RawInstagramExportFile } from './instagramParser';
 import { parseInstagramHtmlExport } from './htmlExportParser';
 import { extractExtrasFromUnzipped, type ExportExtras } from './exportExtras';
 
+/** Live import progress, so totals can climb while a big ZIP is still loading. */
+export interface ImportProgress {
+  phase: 'reading' | 'unzipping' | 'parsing' | 'saving';
+  percent: number;
+  bytesRead?: number;
+  totalBytes?: number;
+  filesDone?: number;
+  filesTotal?: number;
+  threadsDone?: number;
+  threadsTotal?: number;
+  messages?: number;
+  reels?: number;
+  reactions?: number;
+  topEmoji?: { emoji: string; count: number } | null;
+  likedReels?: number;
+}
+
 /**
  * Files inside an Instagram export that the app can read. Photos and videos are
  * skipped before decompression, so a large ZIP with media does not fill the
@@ -34,7 +51,8 @@ function describeZipError(message: string): string {
 
 /** Opens an Instagram export ZIP once and returns the files the app needs. */
 export async function unzipArchive(
-  zipFileOrBuffer: File | Blob | ArrayBuffer | Uint8Array
+  zipFileOrBuffer: File | Blob | ArrayBuffer | Uint8Array,
+  onProgress?: (progress: ImportProgress) => void
 ): Promise<Unzipped> {
   let uint8: Uint8Array;
 
@@ -43,8 +61,38 @@ export async function unzipArchive(
   } else if (zipFileOrBuffer instanceof ArrayBuffer) {
     uint8 = new Uint8Array(zipFileOrBuffer);
   } else {
-    const arrayBuf = await zipFileOrBuffer.arrayBuffer();
-    uint8 = new Uint8Array(arrayBuf);
+    const total = typeof zipFileOrBuffer.size === 'number' ? zipFileOrBuffer.size : 0;
+    const stream = typeof zipFileOrBuffer.stream === 'function' ? zipFileOrBuffer.stream() : null;
+    if (stream && total > 0) {
+      // Read in chunks so the progress bar moves while a 300 MB file loads.
+      const reader = stream.getReader();
+      const chunks: Uint8Array[] = [];
+      let loaded = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength > 0) {
+          chunks.push(value);
+          loaded += value.byteLength;
+          onProgress?.({
+            phase: 'reading',
+            percent: Math.min(55, Math.round((loaded / total) * 55)),
+            bytesRead: loaded,
+            totalBytes: total,
+          });
+        }
+      }
+      const merged = new Uint8Array(loaded);
+      let offset = 0;
+      for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      uint8 = merged;
+    } else {
+      const arrayBuf = await zipFileOrBuffer.arrayBuffer();
+      uint8 = new Uint8Array(arrayBuf);
+    }
   }
 
   if (uint8.length === 0) {
@@ -65,11 +113,13 @@ export async function unzipArchive(
     );
   }
 
+  onProgress?.({ phase: 'unzipping', percent: 58 });
   return new Promise<Unzipped>((resolve, reject) => {
     unzip(uint8, { filter: (file) => isNeededExportFile(file.name) }, (err, data) => {
       if (err) {
         reject(new Error(describeZipError(err.message || String(err))));
       } else {
+        onProgress?.({ phase: 'unzipping', percent: 70 });
         resolve(data);
       }
     });
@@ -82,11 +132,22 @@ export async function unzipArchive(
  * as well as HTML chat pages (`message_*.html`) and direct JSON zip archives.
  */
 export async function extractInstagramJsonFromUnzipped(
-  unzipped: Unzipped
+  unzipped: Unzipped,
+  onProgress?: (done: number, total: number) => void
 ): Promise<RawInstagramExportFile[]> {
   const parsedFiles: RawInstagramExportFile[] = [];
+  const entries = Object.entries(unzipped);
+  let processed = 0;
 
-  for (const [relativePath, fileBytes] of Object.entries(unzipped)) {
+  for (const [relativePath, fileBytes] of entries) {
+    processed += 1;
+    if (onProgress && (processed === entries.length || processed % 4 === 0)) {
+      onProgress(processed, entries.length);
+    }
+    // Let the page paint the live progress between files.
+    if (processed % 4 === 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
     const lowerPath = relativePath.toLowerCase();
 
     const isJson = lowerPath.endsWith('.json');
@@ -157,10 +218,23 @@ export interface ParsedInstaArchive {
 
 /** Single pass over the ZIP: chat threads for the leaderboard plus all extra activity data. */
 export async function parseInstaArchive(
-  zipFileOrBuffer: File | Blob | ArrayBuffer | Uint8Array
+  zipFileOrBuffer: File | Blob | ArrayBuffer | Uint8Array,
+  onProgress?: (progress: ImportProgress) => void
 ): Promise<ParsedInstaArchive> {
-  const unzipped = await unzipArchive(zipFileOrBuffer);
-  const threads = await extractInstagramJsonFromUnzipped(unzipped);
+  const unzipped = await unzipArchive(zipFileOrBuffer, onProgress);
+  onProgress?.({ phase: 'parsing', percent: 72 });
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
   const extras = extractExtrasFromUnzipped(unzipped);
+  onProgress?.({ phase: 'parsing', percent: 78, likedReels: extras.likedReelsCount || 0 });
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const threads = await extractInstagramJsonFromUnzipped(unzipped, (done, total) => {
+    onProgress?.({
+      phase: 'parsing',
+      percent: 78 + Math.round((done / Math.max(1, total)) * 12),
+      filesDone: done,
+      filesTotal: total,
+      likedReels: extras.likedReelsCount || 0,
+    });
+  });
   return { threads, extras };
 }

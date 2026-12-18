@@ -4,6 +4,7 @@ import type { ExportHighlights, FilterType, FriendDossier, GlobalStats, SortFiel
 import { formatDateKey, formatHourLabel, formatNum, formatReactionTime } from '../lib/telemetry';
 import { AnimatedNumber } from './AnimatedNumber';
 import { Avatar } from './Avatar';
+import type { ImportProgress } from '../lib/zipParser';
 
 interface LeaderboardViewProps {
   allFriends: FriendDossier[];
@@ -11,6 +12,7 @@ interface LeaderboardViewProps {
   globalStats: GlobalStats;
   highlights: ExportHighlights;
   likedReelsCount?: number;
+  importProgress?: ImportProgress | null;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   activeFilter: FilterType;
@@ -92,6 +94,7 @@ export function LeaderboardView({
   globalStats,
   highlights,
   likedReelsCount = 0,
+  importProgress = null,
   searchQuery,
   onSearchChange,
   activeFilter,
@@ -194,8 +197,60 @@ export function LeaderboardView({
     });
   }
 
+  const importLabel =
+    importProgress?.phase === 'reading'
+      ? 'Reading ZIP file…'
+      : importProgress?.phase === 'unzipping'
+      ? 'Opening ZIP files…'
+      : importProgress?.phase === 'saving'
+      ? 'Saving your vault…'
+      : 'Reading chats and likes…';
+
   return (
     <div className="space-y-6">
+      {/* Live import progress: totals below update while the ZIP is still loading. */}
+      {importProgress && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-3 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-rose-900">
+            <span>{importLabel}</span>
+            <span className="font-mono tabular-nums">
+              {Math.min(100, Math.max(0, Math.round(importProgress.percent)))}%
+            </span>
+          </div>
+          <div className="h-2 w-full rounded-full bg-rose-100 overflow-hidden">
+            <div
+              className="h-full rounded-full brand-gradient transition-[width] duration-300"
+              style={{ width: `${Math.min(100, Math.max(2, importProgress.percent))}%` }}
+            />
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-rose-900/80 font-mono tabular-nums">
+            {importProgress.threadsTotal ? (
+              <span>
+                {formatNum(importProgress.threadsDone || 0)}/{formatNum(importProgress.threadsTotal)} chats
+              </span>
+            ) : importProgress.filesTotal ? (
+              <span>
+                {formatNum(importProgress.filesDone || 0)}/{formatNum(importProgress.filesTotal)} files
+              </span>
+            ) : null}
+            {importProgress.reels !== undefined && <span>{formatNum(importProgress.reels)} reels</span>}
+            {importProgress.likedReels !== undefined && (
+              <span>{formatNum(importProgress.likedReels)} liked Reels</span>
+            )}
+            {importProgress.reactions !== undefined && (
+              <span>{formatNum(importProgress.reactions)} reactions</span>
+            )}
+            {importProgress.messages !== undefined && (
+              <span>{formatNum(importProgress.messages)} messages</span>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Wait note: large export ZIPs take time to read on a phone. */}
       <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-[11px] sm:text-xs text-amber-900 leading-relaxed">
         <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />

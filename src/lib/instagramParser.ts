@@ -127,10 +127,19 @@ function isReelMessage(msg: RawIgMessage): boolean {
  * 3. Infers the account owner across threads (or uses explicit `viewerName`) instead of assuming `participants[1]`.
  * 4. Computes real response reflex and omits likes/comments when absent rather than fabricating `* 42`.
  */
-export function parseInstagramExportFiles(
+export interface ParseProgress {
+  threadsDone: number;
+  threadsTotal: number;
+  messages: number;
+  reels: number;
+  reactions: number;
+  topEmoji: { emoji: string; count: number } | null;
+}
+
+function* parseInstagramExportFilesGen(
   files: RawInstagramExportFile[],
   options: { viewerName?: string; nowMs?: number } = {}
-): ParseExportResult {
+): Generator<ParseProgress, ParseExportResult, void> {
   const nowMs = options.nowMs ?? Date.now();
   const explicitViewer = decodeIgMojibake(options.viewerName || '').trim();
 
@@ -285,6 +294,23 @@ export function parseInstagramExportFiles(
   let globalReelsSent = 0;
   let fastestReelReaction: ReelReactionHighlight | null = null;
   let fastestReelReply: ReelReplyHighlight | null = null;
+  let globalMessages = 0;
+  const totalThreads = mergedMap.size;
+  const progressNow = (threadsDone: number, extraEmoji: Record<string, number> = {}): ParseProgress => {
+    const combined: Record<string, number> = { ...globalEmoji };
+    for (const [emoji, count] of Object.entries(extraEmoji)) {
+      combined[emoji] = (combined[emoji] || 0) + count;
+    }
+    const top = topCounter(combined);
+    return {
+      threadsDone,
+      threadsTotal: totalThreads,
+      messages: globalMessages,
+      reels: globalTotalReels,
+      reactions: Object.values(combined).reduce((sum, n) => sum + n, 0),
+      topEmoji: top ? { emoji: top.key, count: top.count } : null,
+    };
+  };
 
   for (const bucket of mergedMap.values()) {
     threadIdx++;
@@ -310,8 +336,12 @@ export function parseInstagramExportFiles(
     const sortedMsgs = [...bucket.messages].sort(
       (a, b) => Number(b.timestamp_ms || 0) - Number(a.timestamp_ms || 0)
     );
+    globalMessages += sortedMsgs.length;
 
     for (let i = 0; i < sortedMsgs.length; i++) {
+      if (i > 0 && i % 400 === 0) {
+        yield progressNow(threadIdx - 1, emojiMap);
+      }
       const msg = sortedMsgs[i];
       const sender = decodeIgMojibake(msg.sender_name || '').trim() || displayName;
       const isMe = sender.toLowerCase() === viewerLower;
@@ -418,6 +448,7 @@ export function parseInstagramExportFiles(
     for (const [emoji, count] of Object.entries(emojiMap)) {
       globalEmoji[emoji] = (globalEmoji[emoji] || 0) + count;
     }
+    yield progressNow(threadIdx);
 
     // Oldest-to-newest pass for fastest reaction/reply to a Reel.
     const chrono: ChronoMessage[] = [];
@@ -637,4 +668,33 @@ export function parseInstagramExportFiles(
     threadsMerged: mergedMap.size,
     highlights,
   };
+}
+
+export function parseInstagramExportFiles(
+  files: RawInstagramExportFile[],
+  options: { viewerName?: string; nowMs?: number } = {}
+): ParseExportResult {
+  const gen = parseInstagramExportFilesGen(files, options);
+  let step = gen.next();
+  while (!step.done) step = gen.next();
+  return step.value as ParseExportResult;
+}
+
+/**
+ * Same parse, but yields to the browser between chats so live totals can paint
+ * while a large export is still loading.
+ */
+export async function parseInstagramExportFilesWithProgress(
+  files: RawInstagramExportFile[],
+  options: { viewerName?: string; nowMs?: number } = {},
+  onProgress?: (progress: ParseProgress) => void
+): Promise<ParseExportResult> {
+  const gen = parseInstagramExportFilesGen(files, options);
+  let step = gen.next();
+  while (!step.done) {
+    if (onProgress) onProgress(step.value);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    step = gen.next();
+  }
+  return step.value as ParseExportResult;
 }

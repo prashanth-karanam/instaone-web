@@ -4,14 +4,22 @@ import { Logo } from './Logo';
 import { DiscordLink } from './DiscordLink';
 import { GitHubMark } from './SiteFooter';
 import { APP_NAME, GITHUB_URL } from '../version';
+import { formatNum } from '../lib/telemetry';
+import type { ImportProgress } from '../lib/zipParser';
 
 interface WelcomeViewProps {
   onImportZipFile: (files: FileList) => Promise<void>;
   isBusy: boolean;
+  importProgress?: ImportProgress | null;
   errorMessage: string | null;
 }
 
-export function WelcomeView({ onImportZipFile, isBusy, errorMessage }: WelcomeViewProps) {
+export function WelcomeView({
+  onImportZipFile,
+  isBusy,
+  importProgress = null,
+  errorMessage,
+}: WelcomeViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -97,6 +105,35 @@ export function WelcomeView({ onImportZipFile, isBusy, errorMessage }: WelcomeVi
               <Upload className="w-4 h-4" />
               <span>{isBusy ? 'Please wait...' : 'Choose export ZIP'}</span>
             </button>
+            {isBusy && importProgress && (
+              <div className="w-full max-w-md space-y-2">
+                <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className="h-full rounded-full brand-gradient transition-[width] duration-300"
+                    style={{ width: `${Math.min(100, Math.max(2, importProgress.percent))}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] font-mono text-slate-600 tabular-nums">
+                  <span>{Math.min(100, Math.max(0, Math.round(importProgress.percent)))}%</span>
+                  {importProgress.threadsTotal ? (
+                    <span>
+                      {formatNum(importProgress.threadsDone || 0)}/{formatNum(importProgress.threadsTotal)} chats
+                    </span>
+                  ) : importProgress.filesTotal ? (
+                    <span>
+                      {formatNum(importProgress.filesDone || 0)}/{formatNum(importProgress.filesTotal)} files
+                    </span>
+                  ) : null}
+                  {importProgress.reels !== undefined && <span>{formatNum(importProgress.reels)} reels</span>}
+                  {importProgress.likedReels !== undefined && (
+                    <span>{formatNum(importProgress.likedReels)} liked Reels</span>
+                  )}
+                  {importProgress.reactions !== undefined && (
+                    <span>{formatNum(importProgress.reactions)} reactions</span>
+                  )}
+                </div>
+              </div>
+            )}
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
               <Lock className="w-3.5 h-3.5" />
               <span>100% on your device · no login · no backend</span>

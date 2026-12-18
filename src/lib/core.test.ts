@@ -14,7 +14,11 @@ import {
   formatNum,
   formatReactionTime,
 } from './telemetry';
-import { parseInstagramExportFiles } from './instagramParser';
+import {
+  parseInstagramExportFiles,
+  parseInstagramExportFilesWithProgress,
+  type ParseProgress,
+} from './instagramParser';
 import { extractInstagramJsonFromZip, isNeededExportFile, unzipArchive } from './zipParser';
 import { parseInstagramHtmlExport } from './htmlExportParser';
 import { buildRoastPrompt, generateLocalAiRoast } from './aiRoast';
@@ -154,6 +158,56 @@ test('parseInstagramExportFiles merges multi-file threads, deduplicates, infers 
   assert.deepEqual(parsed.highlights.emojiStats, [{ emoji: '💀', count: 1 }]);
   assert.equal(parsed.highlights.totalReels, 3);
   assert.equal(parsed.highlights.reelsSent, 1);
+});
+
+test('parseInstagramExportFilesWithProgress reports live totals and matches the sync result', async () => {
+  const dayMs = 1730000000000;
+  const files = [
+    {
+      fileName: 'message_1.json',
+      data: {
+        participants: [{ name: 'Alex' }, { name: 'Maya' }],
+        messages: [
+          {
+            sender_name: 'Maya',
+            timestamp_ms: dayMs,
+            share: { link: 'https://www.instagram.com/reel/ReelOne123/' },
+            reactions: [{ reaction: '\u2764\uFE0F', actor: 'Alex' }],
+          },
+          {
+            sender_name: 'Alex',
+            timestamp_ms: dayMs + 5000,
+            share: { link: 'https://www.instagram.com/reel/ReelTwo456/' },
+          },
+        ],
+      },
+    },
+    {
+      fileName: 'message_2.json',
+      data: {
+        participants: [{ name: 'Alex' }, { name: 'Marcus' }],
+        messages: [
+          {
+            sender_name: 'Marcus',
+            timestamp_ms: dayMs + 9000,
+            share: { link: 'https://www.instagram.com/reel/ReelThree789/' },
+          },
+        ],
+      },
+    },
+  ];
+  const events: ParseProgress[] = [];
+  const live = await parseInstagramExportFilesWithProgress(files, { nowMs: dayMs + 10000 }, (p) =>
+    events.push(p)
+  );
+  const sync = parseInstagramExportFiles(files, { nowMs: dayMs + 10000 });
+  assert.ok(events.length >= 2);
+  assert.equal(events[events.length - 1].threadsDone, 2);
+  assert.equal(events[events.length - 1].reels, 3);
+  assert.equal(events[events.length - 1].reactions, 1);
+  assert.equal(live.highlights.totalReels, sync.highlights.totalReels);
+  assert.equal(live.highlights.totalReactions, sync.highlights.totalReactions);
+  assert.equal(live.friends.length, sync.friends.length);
 });
 
 test('filterAndSortFriends and aggregateGlobalStats work deterministically', () => {

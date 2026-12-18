@@ -11,8 +11,8 @@ import {
 } from 'lucide-react';
 import type { AccountVault, AiDossierAnalysis, FilterType, FriendDossier, SortField } from './types/reel';
 import { filterAndSortFriends } from './lib/filter';
-import { parseInstagramExportFiles } from './lib/instagramParser';
-import { parseInstaArchive } from './lib/zipParser';
+import { parseInstagramExportFilesWithProgress } from './lib/instagramParser';
+import { parseInstaArchive, type ImportProgress } from './lib/zipParser';
 import { hasAnyExtras } from './lib/exportExtras';
 import { aggregateGlobalStats, buildHighlightsFallback } from './lib/telemetry';
 import {
@@ -65,6 +65,7 @@ export default function App() {
 
   const [isLoadingBoot, setIsLoadingBoot] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
+  const [importLive, setImportLive] = useState<ImportProgress | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -193,6 +194,35 @@ export default function App() {
     [activeVault, friends]
   );
 
+  // While a new ZIP is loading, the top widgets climb with the live totals
+  // instead of waiting for the whole import to finish.
+  const liveHighlights = useMemo(() => {
+    if (!importLive || importLive.reactions === undefined) return highlights;
+    const liveTop = importLive.topEmoji;
+    return {
+      ...highlights,
+      totalReactions: importLive.reactions,
+      totalReels: importLive.reels ?? highlights.totalReels,
+      emojiStats: liveTop
+        ? [
+            { emoji: liveTop.emoji, count: liveTop.count },
+            ...highlights.emojiStats.filter((e) => e.emoji !== liveTop.emoji),
+          ]
+        : highlights.emojiStats,
+    };
+  }, [highlights, importLive]);
+
+  const liveGlobalStats = useMemo(() => {
+    if (!importLive || importLive.messages === undefined) return globalStats;
+    return {
+      ...globalStats,
+      totalReels: importLive.reels ?? globalStats.totalReels,
+      totalMessages: importLive.messages,
+    };
+  }, [globalStats, importLive]);
+
+  const liveLikedReels = importLive?.likedReels ?? activeVault?.extras?.likedReelsCount ?? 0;
+
   const persistAndActivateVault = async (vault: AccountVault) => {
     await saveAccountVault(vault);
     const updatedList = await listSavedVaults();
@@ -217,13 +247,33 @@ export default function App() {
         setErrorMessage('Please choose the Instagram export .zip file.');
         return;
       }
-      const { threads: parsedInputs, extras } = await parseInstaArchive(zipFile);
+      setImportLive({ phase: 'reading', percent: 0 });
+      const { threads: parsedInputs, extras } = await parseInstaArchive(zipFile, (progress) => {
+        setImportLive((prev) => ({ ...(prev || { phase: progress.phase, percent: 0 }), ...progress }));
+      });
       const extrasFound = hasAnyExtras(extras);
       if (parsedInputs.length === 0 && !extrasFound) {
         setErrorMessage('No Instagram message or activity files were found inside this ZIP. Make sure it is the export ZIP from Instagram (it contains your_instagram_activity/).');
         return;
       }
-      const result = parseInstagramExportFiles(parsedInputs, {});
+      setImportLive((prev) => ({
+        ...(prev || { phase: 'parsing', percent: 90 }),
+        phase: 'parsing',
+        percent: Math.max(prev?.percent || 90, 90),
+      }));
+      const result = await parseInstagramExportFilesWithProgress(parsedInputs, {}, (progress) => {
+        setImportLive((prev) => ({
+          ...(prev || { phase: 'parsing', percent: 90 }),
+          phase: 'parsing',
+          percent: 90 + Math.round((progress.threadsDone / Math.max(1, progress.threadsTotal)) * 9),
+          threadsDone: progress.threadsDone,
+          threadsTotal: progress.threadsTotal,
+          messages: progress.messages,
+          reels: progress.reels,
+          reactions: progress.reactions,
+          topEmoji: progress.topEmoji,
+        }));
+      });
       if (result.friends.length === 0 && !extrasFound) {
         setErrorMessage('The ZIP was read, but no shared Reels were found in your conversations.');
         return;
@@ -250,6 +300,11 @@ export default function App() {
         highlights: result.highlights || existing?.highlights,
         friends: mergedFriends,
       };
+      setImportLive((prev) => ({
+        ...(prev || { phase: 'saving', percent: 99 }),
+        phase: 'saving',
+        percent: 99,
+      }));
       await persistAndActivateVault(vault);
       if (result.friends.length === 0) setActiveTab('more');
       showToast(
@@ -259,6 +314,7 @@ export default function App() {
       setErrorMessage(err?.message || 'Could not read this ZIP. Make sure it is the full Instagram export ZIP.');
     } finally {
       setIsBusy(false);
+      setImportLive(null);
     }
   };
 
@@ -410,6 +466,7 @@ export default function App() {
           <WelcomeView
             onImportZipFile={handleImportZipFile}
             isBusy={isBusy}
+            importProgress={importLive}
             errorMessage={errorMessage}
           />
         ) : (
@@ -476,9 +533,10 @@ export default function App() {
                 <LeaderboardView
                   allFriends={friends}
                   filteredFriends={filteredFriends}
-                  globalStats={globalStats}
-                  highlights={highlights}
-                  likedReelsCount={activeVault.extras?.likedReelsCount || 0}
+                  globalStats={liveGlobalStats}
+                  highlights={liveHighlights}
+                  likedReelsCount={liveLikedReels}
+                  importProgress={importLive}
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
                   activeFilter={activeFilter}
