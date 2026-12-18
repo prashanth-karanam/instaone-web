@@ -16,7 +16,9 @@ export const CLI_URL = 'https://github.com/prashanth-karanam/instagram-reel-coun
 
 /**
  * Single editable update file on GitHub. Change versionCode / versionName /
- * apkUrl there and every installed app shows the update popup on next launch.
+ * apkUrl in instaone-web/update.json and every installed app and the static
+ * site show the update popup on the next check. The file is part of this repo,
+ * so no other account or server is needed.
  */
 export const UPDATE_URL =
-  'https://raw.githubusercontent.com/LoKL360/app-updates/main/reel-wrapped.json';
+  'https://raw.githubusercontent.com/prashanth-karanam/instaone-web/main/update.json';

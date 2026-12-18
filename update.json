@@ -1,0 +1,13 @@
+{
+  "versionCode": 3,
+  "versionName": "2.7",
+  "apkUrl": "https://github.com/prashanth-karanam/instaone-web/releases/download/v2.7/reel-wrapped.apk",
+  "siteUrl": "https://prashanth-karanam.github.io/instaone-web/",
+  "message": "You are on InstaOne v2.7. Newer builds will appear here.",
+  "notes": [
+    "ZIP import fix for newer HTML exports and large files.",
+    "New highlights: fastest reel reaction, busiest reel hour and day, top emoji.",
+    "Animated reel counts and smoother leaderboard changes.",
+    "Login stays in the app only. The static site reads export ZIPs with no login."
+  ]
+}

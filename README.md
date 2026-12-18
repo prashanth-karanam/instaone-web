@@ -83,7 +83,8 @@ Your export is processed on your device. Nothing is uploaded. No encryption is n
 
 - **Static site**: open the **Vaults** button (top right) or the sidebar card → **Check for updates**.
 - **Android app**: **Vaults → Check for updates**.
-- Both read one small file: `https://raw.githubusercontent.com/LoKL360/app-updates/main/reel-wrapped.json` → [LoKL360/app-updates](https://github.com/LoKL360/app-updates). The update file is edited only on GitHub; the static site never sends your data with it.
+- Both read one small file in this repo: [update.json](https://github.com/prashanth-karanam/instaone-web/blob/main/update.json) → `https://raw.githubusercontent.com/prashanth-karanam/instaone-web/main/update.json`.
+- To ship a new version, raise `versionCode` and `versionName` in `update.json` and point `apkUrl` at the new GitHub release. The check sends no user data; it only downloads the JSON file from GitHub.
 
 ## Support
 
